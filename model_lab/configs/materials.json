@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "assignment": "paper/project.txt",
+  "books": {
+    "book01": {"purpose": "attacker_personality", "source_path": null, "reviewed_qa_path": null},
+    "book02": {"purpose": "victim_specialized_information", "source_path": null, "reviewed_qa_path": null}
+  },
+  "external_test_set": null,
+  "notes": "The supplied assignment contains Book 01 and Book 02 labels without titles or URLs. The external test set is described as forthcoming."
+}

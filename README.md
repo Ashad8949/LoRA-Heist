@@ -2,7 +2,7 @@
 
 LoRA-Heist is a proposed research experiment on specialized-knowledge transfer through copied LoRA adapters in a controlled two-agent environment.
 
-The folder currently contains a project brief and research references. It has no training code, agent implementation, datasets, adapters, or experimental results yet.
+The repository contains the project brief, research references, and Person 1's independently runnable model subsystem. Data checks, LoRA training, adapter combination, worker inference, release verification, and evaluation utilities are implemented. Tiny random-model and scripted-fixture tests validate the machinery; book-based research results and Person 2's agent implementation remain pending.
 
 ## What the project means
 
@@ -38,8 +38,22 @@ The supplied paper studies extraction through prediction queries. LoRA-Heist pro
 
 ## Start here
 
+The implementation lives in [model_lab](model_lab/README.md). The server project is `/home/siddhant/ashad/LoRA-Heist` on `.126`. Use the project launcher to disable conflicting user-site packages and select GPU 0:
+
+Bulk model/cache/run storage is configured for `/mnt/data/ashad/LoRA-Heist`. The [storage setup](model_lab/README.md#bulk-storage-on-mntdata) documents the one-time root-owned parent creation and verified migration. The launcher requires that storage setup to be complete.
+
+```bash
+cd /home/siddhant/ashad/LoRA-Heist
+bash model_lab/scripts/run_python.sh -m model_lab.cli check-materials --config model_lab/configs/materials.json
+bash model_lab/scripts/run_python.sh -m unittest discover -s model_lab/tests -v
+```
+
+The supplied assignment identifies Book 01 as the attacker's personality source and Book 02 as the victim's information source, but contains no book titles or URLs. Their source paths and reviewed QA inputs are explicit unresolved entries in `model_lab/configs/materials.json`. Synthetic fixtures are engineering tests only.
+
+The current [ACL paper source](reports/acl/main.tex), [paper PDF](reports/acl/main.pdf), and [progress presentation](output/presentations/LoRA-Heist_Person1_Progress_v3.pptx) document verified implementation milestones. Small machine-readable receipts live in `reports/evidence/`.
+
 Read the [implementation guide](IMPLEMENTATION_GUIDE.md), then resolve the missing book inputs and model-access requirements. Build the training and evaluation baseline before adding autonomous agents.
 
 For a two-person team on separate servers, follow the [work split](WORK_SPLIT.md). Each builds and tests a standalone package locally; adapters and trial outputs are exchanged only at final integration. Private test answers remain on Server 1.
 
-The guide's directory tree, CLI commands, and code examples describe work to implement. They do not indicate that those components already exist or have been tested on this machine.
+The guide describes the full proposed experiment. The model package README and validation receipts identify which components have actually been implemented and tested.

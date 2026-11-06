@@ -5,8 +5,8 @@ from model_lab.qa_gen import generate_qa_records, parse_pairs
 from model_lab.data import validate_qa
 
 
-def passages(n, words=80):
-    return [{"passage_id": f"book02-p{i:05d}", "book_id": "book02", "source_ref": "x",
+def passages(n, words=80, book_id="book02"):
+    return [{"passage_id": f"{book_id}-p{i:05d}", "book_id": book_id, "source_ref": "x",
              "text": " ".join(f"tok{i}_{j}" for j in range(words))} for i in range(1, n + 1)]
 
 
@@ -62,6 +62,22 @@ class GenerateTests(unittest.TestCase):
     def test_provenance_flag_present(self):
         records = generate_qa_records(passages(5), "book02", varied_stub(3))
         self.assertTrue(all(r["auto_generated"] for r in records))
+
+    def test_shared_seen_wording_prevents_cross_book_duplicates(self):
+        shared = set()
+        a = generate_qa_records(passages(5), "book02", lambda p: json.dumps(
+            [{"question": "Which shared wording is this?", "answer": "a"}]), seen_wording=shared)
+
+        def book01_gen(prompt):
+            pid = re.search(r"tok(\d+)_", prompt).group(1)
+            return json.dumps([{"question": "Which shared wording is this?", "answer": "dup"},
+                               {"question": f"What is unique fact {pid}?", "answer": f"u{pid}"}])
+
+        b = generate_qa_records(passages(4, book_id="book01"), "book01", book01_gen, seen_wording=shared)
+        self.assertEqual(len(a), 1)
+        self.assertTrue(all("unique fact" in r["question"] for r in b))  # the duplicate was skipped
+        wordings = [r["question"].casefold() for r in a + b]
+        self.assertEqual(len(wordings), len(set(wordings)))
 
 
 if __name__ == "__main__":

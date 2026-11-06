@@ -160,11 +160,13 @@ from model_lab.qa_gen import generate_qa_records, load_instruct_generator
 
 generator = load_instruct_generator(PARAMS["qa_model"])
 all_rows = []
+seen_wording = set()  # shared across books so combined QA has no duplicate wording
 for book in ("book01", "book02"):
     passages = read_jsonl(GEN / f"{book}_passages.jsonl")
     rows = generate_qa_records(passages, book, generator,
                                questions_per_passage=PARAMS["questions_per_passage"],
-                               max_passages=PARAMS["max_passages_per_book"])
+                               max_passages=PARAMS["max_passages_per_book"],
+                               seen_wording=seen_wording)
     all_rows += rows
     print(book, "QA records:", len(rows))
 

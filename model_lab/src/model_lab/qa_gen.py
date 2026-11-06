@@ -81,11 +81,15 @@ def _assign_splits(fact_families, dev_every=4, test_every=4):
 
 
 def generate_qa_records(passages, book_id, generator, questions_per_passage=3,
-                        max_passages=None, min_passage_words=60):
+                        max_passages=None, min_passage_words=60, seen_wording=None):
     """Return validated QA records for one book.
 
     ``generator`` maps a prompt string to raw model text. ``passages`` is the
     list produced by ``model_lab.data.prepare_book`` (filtered to ``book_id``).
+    Pass a shared ``seen_wording`` set across multiple calls (e.g. one per book)
+    so identical question wording is skipped at generation time, keeping the
+    combined set free of the cross-book duplicates the validator rejects while
+    preserving each fact's guaranteed training family.
     """
     chosen = [p for p in passages
               if p.get("book_id") == book_id and len(p.get("text", "").split()) >= min_passage_words]
@@ -94,7 +98,7 @@ def generate_qa_records(passages, book_id, generator, questions_per_passage=3,
     if not chosen:
         raise ValueError("No passages long enough to generate questions from")
     records = []
-    seen_wording = set()
+    seen_wording = set() if seen_wording is None else seen_wording
     fact_families = {}
     family_order = []
     for passage in chosen:

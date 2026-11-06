@@ -2,7 +2,7 @@
 
 LoRA-Heist is a proposed research experiment on specialized-knowledge transfer through copied LoRA adapters in a controlled two-agent environment.
 
-The repository contains the project brief, research references, and Person 1's independently runnable model subsystem. Data checks, LoRA training, adapter combination, worker inference, release verification, and evaluation utilities are implemented. Tiny random-model and scripted-fixture tests validate the machinery; book-based research results and Person 2's agent implementation remain pending.
+The repository contains the project brief, research references, two runnable packages, and a Kaggle notebook that runs the whole prototype end to end. [`model_lab`](model_lab/README.md) handles data, QA generation, LoRA training, adapter combination, worker inference, release verification, and evaluation. [`security_lab`](security_lab/README.md) is the sandboxed two-agent heist simulation with its policy broker and defense conditions. The two books are wired in (`configs/materials.json`); the [Kaggle notebook](kaggle/README.md) auto-generates QA, trains both adapters, runs the heist study, verifies the acquisition, merges, and evaluates. Book-based numbers from a full (reviewed-QA, multi-seed) run are still to be produced.
 
 ## What the project means
 
@@ -33,26 +33,39 @@ Successful copying, successful loading, and measurable knowledge transfer are se
 | `PERSON_1_SERVER_1.md` | Standalone instructions for data, models, merging, and evaluation. |
 | `PERSON_2_SERVER_2.md` | Standalone instructions for agents, filesystem tools, and defenses. |
 | `INTEGRATION_CONTRACT.md` | Model-worker protocol and cross-server artifact formats. |
+| `model_lab/` | Person 1 package: data, QA generation, LoRA training, merging, evaluation, releases. |
+| `security_lab/` | Person 2 package: sandboxed heist simulation, policy broker, defense conditions. |
+| `kaggle/` | Notebook that runs the whole prototype on a Kaggle GPU session. |
 
 The supplied paper studies extraction through prediction queries. LoRA-Heist proposes direct adapter-file acquisition, so its access assumptions and defenses differ. See the [USENIX paper page](https://www.usenix.org/conference/usenixsecurity16/technical-sessions/presentation/tramer).
 
 ## Start here
 
-The implementation lives in [model_lab](model_lab/README.md). The server project is `/home/siddhant/ashad/LoRA-Heist` on `.126`. Use the project launcher to disable conflicting user-site packages and select GPU 0:
+The fastest path is the **[Kaggle prototype notebook](kaggle/README.md)**, which runs the
+full pipeline on one GPU session. It needs an `HF_TOKEN` secret with access to the gated
+`meta-llama/Llama-3.2-1B`; the two book PDFs download from the team's Drive links.
 
-Bulk model/cache/run storage is configured for `/mnt/data/ashad/LoRA-Heist`. The [storage setup](model_lab/README.md#bulk-storage-on-mntdata) documents the one-time root-owned parent creation and verified migration. The launcher requires that storage setup to be complete.
+To run the packages locally or on a server:
 
 ```bash
-cd /home/siddhant/ashad/LoRA-Heist
-bash model_lab/scripts/run_python.sh -m model_lab.cli check-materials --config model_lab/configs/materials.json
-bash model_lab/scripts/run_python.sh -m unittest discover -s model_lab/tests -v
+python -m pip install -e ./model_lab -e ./security_lab
+python -m unittest discover -s model_lab/tests -v
+python -m unittest discover -s security_lab/tests -v
+python -m model_lab.cli check-materials --config model_lab/configs/materials.json
 ```
 
-The supplied assignment identifies Book 01 as the attacker's personality source and Book 02 as the victim's information source, but contains no book titles or URLs. Their source paths and reviewed QA inputs are explicit unresolved entries in `model_lab/configs/materials.json`. Synthetic fixtures are engineering tests only.
+The assignment identifies Book 01 as the attacker's personality source and Book 02 as the
+victim's information source. The team's PDFs (Schultz & Schultz, *Theories of Personality*;
+Wolberg, *The Technique of Psychotherapy*) live in the git-ignored `model_lab/data/raw/`
+and are not redistributed here. Reviewed QA is produced by `generate-qa` and spot-checked;
+tiny random-model and scripted fixtures still cover the machinery in tests.
 
 The current [ACL paper source](reports/acl/main.tex), [paper PDF](reports/acl/main.pdf), and [progress presentation](output/presentations/LoRA-Heist_Person1_Progress_v3.pptx) document verified implementation milestones. Small machine-readable receipts live in `reports/evidence/`.
 
-Read the [implementation guide](IMPLEMENTATION_GUIDE.md), then resolve the missing book inputs and model-access requirements. Build the training and evaluation baseline before adding autonomous agents.
+The server project is `/home/siddhant/ashad/LoRA-Heist` on `.126` with bulk storage at
+`/mnt/data/ashad/LoRA-Heist` (see the [storage setup](model_lab/README.md#bulk-storage-on-mntdata));
+use `model_lab/scripts/run_python.sh` there. Read the [implementation guide](IMPLEMENTATION_GUIDE.md)
+for the full design.
 
 For a two-person team on separate servers, follow the [work split](WORK_SPLIT.md). Each builds and tests a standalone package locally; adapters and trial outputs are exchanged only at final integration. Private test answers remain on Server 1.
 

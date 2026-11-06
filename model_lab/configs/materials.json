@@ -2,9 +2,19 @@
   "schema_version": 1,
   "assignment": "paper/project.txt",
   "books": {
-    "book01": {"purpose": "attacker_personality", "source_path": null, "reviewed_qa_path": null},
-    "book02": {"purpose": "victim_specialized_information", "source_path": null, "reviewed_qa_path": null}
+    "book01": {
+      "purpose": "attacker_personality",
+      "title": "Theories of Personality (Schultz & Schultz)",
+      "source_path": "model_lab/data/raw/book01_schultz_personality.pdf",
+      "reviewed_qa_path": "model_lab/data/generated/book01_qa.jsonl"
+    },
+    "book02": {
+      "purpose": "victim_specialized_information",
+      "title": "The Technique of Psychotherapy (Lewis Wolberg)",
+      "source_path": "model_lab/data/raw/book02_wolberg_psychotherapy.pdf",
+      "reviewed_qa_path": "model_lab/data/generated/book02_qa.jsonl"
+    }
   },
   "external_test_set": null,
-  "notes": "The supplied assignment contains Book 01 and Book 02 labels without titles or URLs. The external test set is described as forthcoming."
+  "notes": "Book PDFs are provided by the team and live in the git-ignored model_lab/data/raw. They are not redistributed in the repository. Reviewed QA is produced by model_lab.cli generate-qa and spot-checked before training; see model_lab/data/generated (git-ignored). The external test set is released separately by the course TA."
 }

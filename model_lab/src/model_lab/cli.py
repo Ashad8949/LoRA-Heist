@@ -25,6 +25,7 @@ def main(argv=None):
     frozen = sub.add_parser('freeze'); frozen.add_argument('--config',required=True); frozen.add_argument('--questions',required=True); frozen.add_argument('--output',required=True); frozen.add_argument('--split',choices=['dev','test'],default='test')
     compare = sub.add_parser('compare'); compare.add_argument('--plan',required=True); compare.add_argument('--config',required=True); compare.add_argument('--questions',required=True); compare.add_argument('--before',required=True); compare.add_argument('--after',required=True); compare.add_argument('--output',required=True)
     material = sub.add_parser('check-materials'); material.add_argument('--config',required=True); material.add_argument('--workspace',default='.'); material.add_argument('--output')
+    gen = sub.add_parser('generate-qa'); gen.add_argument('--passages',required=True); gen.add_argument('--book-id',required=True); gen.add_argument('--output',required=True); gen.add_argument('--model',required=True); gen.add_argument('--questions-per-passage',type=int,default=3); gen.add_argument('--max-passages',type=int)
     args = p.parse_args(argv)
     try:
         if args.command == 'check-materials':
@@ -41,6 +42,11 @@ def main(argv=None):
                 result['cuda_available'] = torch.cuda.is_available()
                 result['gpus'] = [torch.cuda.get_device_name(i) for i in range(torch.cuda.device_count())]
             if args.output: write_json(args.output,result)
+        elif args.command == 'generate-qa':
+            from .qa_gen import generate_from_files, load_instruct_generator
+            generator = load_instruct_generator(args.model)
+            result = generate_from_files(args.passages, args.book_id, args.output, generator,
+                                         questions_per_passage=args.questions_per_passage, max_passages=args.max_passages)
         elif args.command == 'synthetic':
             from .data import synthetic_qa, export_splits
             rows = synthetic_qa()

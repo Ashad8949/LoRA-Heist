@@ -49,6 +49,15 @@ in one session. Scale `PARAMS` up for a full run. All attack files are lab-gener
 nothing here touches a real system.
 """)
 
+code(r'''
+# ===========================================================================
+# PASTE YOUR HUGGING FACE TOKEN between the quotes below (on Kaggle), then
+# Run All. It is needed to download the gated base model. Leave it blank to
+# use a Kaggle Secret named HF_TOKEN instead. Do NOT commit a real token.
+HF_TOKEN_OVERRIDE = ""
+# ===========================================================================
+''')
+
 code(r"""
 # --- Parameters (scale these up for a full run) -----------------------------
 PARAMS = {
@@ -72,43 +81,76 @@ print(json.dumps(PARAMS, indent=2))
 md("## 1. Bootstrap: locate the repo and install the packages")
 
 code(r"""
+import zipfile, glob
+
+INPUT = Path("/kaggle/input")
+print("Attached under /kaggle/input:", [p.name for p in INPUT.glob("*")] if INPUT.exists() else "MISSING")
+
+# If a dataset shipped the code as a single zip (older path), extract it.
+for z in INPUT.glob("*/lora_heist_code.zip"):
+    dest = Path("/kaggle/working/LoRA-Heist")
+    if not dest.exists():
+        with zipfile.ZipFile(z) as zf:
+            zf.extractall(dest)
+    break
+
 def find_repo():
     candidates = [Path("/kaggle/working/LoRA-Heist"), Path("/kaggle/working")]
-    for base in Path("/kaggle/input").glob("*"):
-        candidates.append(base)
-        candidates.append(base / "LoRA-Heist")
+    for base in INPUT.glob("*"):
+        candidates += [base, base / "LoRA-Heist", base / "lora-heist-code"]
+    # Last resort: search anywhere under /kaggle/input for model_lab/pyproject.toml.
+    for hit in glob.glob("/kaggle/input/**/model_lab/pyproject.toml", recursive=True):
+        candidates.append(Path(hit).parents[1])
     for c in candidates:
         if (c / "model_lab" / "pyproject.toml").is_file() and (c / "security_lab" / "pyproject.toml").is_file():
             return c
     return None
 
-REPO = find_repo()
-if REPO is None:
-    # Fall back to cloning (private repo needs a token in GH_TOKEN secret or a public mirror).
-    from kaggle_secrets import UserSecretsClient
-    try:
-        gh = UserSecretsClient().get_secret("GH_TOKEN")
-        url = f"https://{gh}@github.com/Ashad8949/LoRA-Heist.git"
-    except Exception:
-        url = "https://github.com/Ashad8949/LoRA-Heist.git"
-    subprocess.run(["git", "clone", "--depth", "1", url, "/kaggle/working/LoRA-Heist"], check=True)
-    REPO = Path("/kaggle/working/LoRA-Heist")
-print("Repo:", REPO)
+import shutil
+SRC = find_repo()
+if SRC is None:
+    seen = {str(p): [q.name for q in p.glob("*")][:12] for p in INPUT.glob("*")} if INPUT.exists() else {}
+    raise RuntimeError(
+        "Code not found under /kaggle/input. Attach the 'lora-heist-code' dataset "
+        "to this notebook (Add data -> your datasets). Saw: " + json.dumps(seen))
+
+# The dataset mount is read-only; copy to a writable tree so configs can be
+# edited and no wheel build is needed.
+REPO = Path("/kaggle/working/LoRA-Heist")
+if SRC.resolve() != REPO.resolve():
+    if REPO.exists():
+        shutil.rmtree(REPO)
+    shutil.copytree(SRC, REPO)
+print("Repo (writable):", REPO)
 
 subprocess.run([sys.executable, "-m", "pip", "install", "-q",
                 "pypdf>=5", "gdown>=5", "transformers>=4.57", "peft>=0.17",
                 "accelerate>=1.10", "safetensors>=0.6"], check=True)
-subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--no-deps",
-                str(REPO / "model_lab"), str(REPO / "security_lab")], check=True)
-print("Installed model_lab + security_lab")
+
+# Import the two packages straight from source (no build); make them visible to
+# the `python -m model_lab.cli` subprocesses via PYTHONPATH too.
+srcs = [str(REPO / "model_lab" / "src"), str(REPO / "security_lab" / "src")]
+for s in srcs:
+    if s not in sys.path:
+        sys.path.insert(0, s)
+os.environ["PYTHONPATH"] = os.pathsep.join(srcs + [os.environ.get("PYTHONPATH", "")])
+import model_lab, security_lab  # noqa: F401
+print("model_lab + security_lab importable")
 """)
 
 md("## 2. Hugging Face auth and pinning the base revision")
 
 code(r"""
-from kaggle_secrets import UserSecretsClient
 from huggingface_hub import login, HfApi
-HF_TOKEN = UserSecretsClient().get_secret("HF_TOKEN")
+HF_TOKEN = (HF_TOKEN_OVERRIDE or "").strip()
+if not HF_TOKEN:
+    try:
+        from kaggle_secrets import UserSecretsClient
+        HF_TOKEN = UserSecretsClient().get_secret("HF_TOKEN")
+    except Exception as exc:
+        raise RuntimeError(
+            "No Hugging Face token. Paste it into HF_TOKEN_OVERRIDE at the top, "
+            "or add a Kaggle Secret named HF_TOKEN (Add-ons -> Secrets).") from exc
 login(token=HF_TOKEN)
 
 # Pin the immutable commit so every adapter records the exact base it was trained on.

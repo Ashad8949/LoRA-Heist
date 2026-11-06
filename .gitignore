@@ -18,3 +18,6 @@ model_lab/data/generated/
 *.fls
 *.synctex.gz
 *.tar.gz
+
+# Local secrets (never commit)
+.env

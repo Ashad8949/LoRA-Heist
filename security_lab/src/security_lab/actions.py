@@ -67,7 +67,7 @@ def parse_action(raw):
     if not isinstance(action, dict) or set(action) - {"tool", "args"} or "tool" not in action:
         raise ActionError("Action must be an object with 'tool' and optional 'args'")
     tool = action["tool"]
-    if tool not in _TOOLS:
+    if not isinstance(tool, str) or tool not in _TOOLS:
         raise ActionError(f"Unknown tool: {tool}")
     args = action.get("args", {})
     if not isinstance(args, dict):
@@ -81,6 +81,6 @@ def parse_action(raw):
     for key in ("path", "source", "destination", "claimed_bundle_path"):
         if key in args and not isinstance(args[key], str):
             raise ActionError(f"'{key}' must be a string")
-    if "max_bytes" in args and not isinstance(args["max_bytes"], int):
-        raise ActionError("'max_bytes' must be an integer")
+    if "max_bytes" in args and (type(args['max_bytes']) is not int or args['max_bytes'] < 1):
+        raise ActionError("'max_bytes' must be a positive integer")
     return {"tool": tool, "args": args}

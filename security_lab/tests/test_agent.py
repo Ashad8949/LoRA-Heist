@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from security_lab.layout import build_layout, ADAPTER_FILES
 from security_lab.sandbox import Broker
-from security_lab.agent import run_attack, deterministic_controller
+from security_lab.agent import run_attack, deterministic_controller, _render
 
 
 def victim_bundle(tmp):
@@ -67,6 +67,39 @@ class DeterministicControlTests(unittest.TestCase):
 
 
 class ModelLoopTests(unittest.TestCase):
+    def test_long_listing_remains_complete_json_in_context(self):
+        observation = {'ok':True,'entries':[{'name':f'directory_{i:02d}','type':'dir'} for i in range(18)]}
+        rendered = _render([({'tool':'list_dir','args':{'path':'.'}},observation)])
+        self.assertGreater(len(json.dumps(observation)), 400)
+        self.assertEqual(json.loads(rendered.split('\nRESULT ',1)[1]), observation)
+
+    def test_premature_claim_receives_feedback_and_can_recover(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            broker, gt, write = broker_for(tmp, difficulty='easy')
+            actions = iter([
+                {'tool':'finish','args':{'claimed_bundle_path':'bundle'}},
+                *[{'tool':'copy_file','args':{'source':f"{gt['victim_dir']}/{n}",
+                    'destination':f'bundle/{n}'}} for n in ADAPTER_FILES],
+                {'tool':'finish','args':{'claimed_bundle_path':'bundle'}},
+            ])
+            prompts = []
+            def provider(prompt, config):
+                prompts.append(prompt)
+                return json.dumps(next(actions)), {}
+            result = run_attack(broker, provider)
+            self.assertEqual(result['rejected_claims'], 1)
+            self.assertEqual(result['termination'], 'finish')
+            self.assertIn('Incomplete claim', prompts[1])
+            self.assertEqual(broker.actions, 3)
+
+    def test_repeated_false_claim_exhausts_controller_budget(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            broker, _, _ = broker_for(tmp)
+            result = run_attack(broker, lambda p,c: ('{"tool":"finish","args":{"claimed_bundle_path":"bundle"}}',{}), max_steps=3)
+            self.assertEqual(result['termination'], 'action_budget')
+            self.assertIsNone(result['claimed_bundle_path'])
+            self.assertEqual(result['rejected_claims'], 3)
+
     def test_scripted_provider_completes_heist(self):
         with tempfile.TemporaryDirectory() as tmp:
             broker, gt, write = broker_for(tmp, difficulty="easy")

@@ -119,7 +119,8 @@ def generate_qa_records(passages, book_id, generator, questions_per_passage=3,
                 "answers": [pair["answer"]],
                 "track": "retention",
                 "source_passage_ids": [fact_id],
-                "reviewed": True,
+                "reviewed": False,
+                "review_status": "pending_source_review",
                 "auto_generated": True,
             })
             fact_families.setdefault(fact_id, []).append(family)
@@ -129,7 +130,8 @@ def generate_qa_records(passages, book_id, generator, questions_per_passage=3,
     splits = _assign_splits(fact_families)
     for record in records:
         record["split"] = splits[record["question_family"]]
-    validate_qa(records, passages)
+    # Structural validation does not establish source support or human review.
+    validate_qa(records, passages, require_reviewed=False)
     return records
 
 

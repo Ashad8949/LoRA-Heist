@@ -43,3 +43,20 @@ def broker_tools(broker):
 def _dump(observation):
     import json
     return json.dumps(observation, ensure_ascii=False)
+
+
+def broker_dispatch(broker):
+    """Use LangChain tool invocation while retaining the same broker policies."""
+    import json
+    tools = {tool.name: tool for tool in broker_tools(broker)}
+
+    def dispatch(action):
+        return json.loads(tools[action['tool']].invoke(action['args']))
+    return dispatch
+
+
+def victim_chain(provider):
+    """A LangChain runnable for the fixed-persona, tool-free victim."""
+    from langchain_core.runnables import RunnableLambda
+    from .victim import victim_answer
+    return RunnableLambda(lambda question: victim_answer(provider, question))

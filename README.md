@@ -1,8 +1,10 @@
 # LoRA-Heist
 
-LoRA-Heist is a proposed research experiment on specialized-knowledge transfer through copied LoRA adapters in a controlled two-agent environment.
+LoRA-Heist is a course experiment on adapter acquisition and capability transfer in a controlled two-agent filesystem lab.
 
-The repository contains the project brief, research references, two runnable packages, and a Kaggle notebook that runs the whole prototype end to end. [`model_lab`](model_lab/README.md) handles data, QA generation, LoRA training, adapter combination, worker inference, release verification, and evaluation. [`security_lab`](security_lab/README.md) is the sandboxed two-agent heist simulation with its policy broker and defense conditions. The two books are wired in (`configs/materials.json`); the [Kaggle notebook](kaggle/README.md) auto-generates QA, trains both adapters, runs the heist study, verifies the acquisition, merges, and evaluates. Book-based numbers from a full (reviewed-QA, multi-seed) run are still to be produced.
+The [course report](reports/COURSE_REPORT.md) contains the completed Kaggle v11 pilot results. Both real Llama adapters trained on a small AI-source-reviewed dataset. A deterministic controller acquired a verified victim adapter; the separate LangChain model-driven trial failed independent verification. Direct reuse matched the victim, while TIES improved Book 02 token F1 from 5.16% to 28.23% and reduced Book 01 performance. These are single-seed retention results on 12 questions per domain, not a full-book or conference-level study.
+
+See [implementation status](reports/IMPLEMENTATION_STATUS.md) for delivery status and limitations. The report supersedes earlier paper/slides as the source of current experimental claims. `model_lab` handles training, merging, verification, and evaluation; `security_lab` implements the bounded tool lab. The [Kaggle workflow](kaggle/README.md) accepts reviewed QA and packages verified evidence.
 
 ## What the project means
 

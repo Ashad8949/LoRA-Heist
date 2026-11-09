@@ -39,8 +39,19 @@ for pkg in model_lab security_lab; do
   cp -r "$pkg/src" "$STAGE/$pkg/src"
   [[ -d "$pkg/configs" ]] && cp -r "$pkg/configs" "$STAGE/$pkg/configs"
   [[ -d "$pkg/tests" ]] && cp -r "$pkg/tests" "$STAGE/$pkg/tests"
+  [[ -d "$pkg/scripts" ]] && cp -r "$pkg/scripts" "$STAGE/$pkg/scripts"
 done
+REVIEWED_QA="${LORA_HEIST_REVIEWED_QA:-$REPO/model_lab/data/generated/reviewed_pilot_v1/all_qa.jsonl}"
+if [[ -f "$REVIEWED_QA" ]]; then
+  mkdir -p "$STAGE/reviewed_data"
+  cp "$REVIEWED_QA" "$STAGE/reviewed_data/all_qa.jsonl"
+  echo "Including reviewed QA only (no books or private source excerpts)."
+fi
 cp paper/project.txt "$STAGE/" 2>/dev/null || true
+if [[ -n "${LORA_HEIST_RELEASE:-}" ]]; then
+  cp -r "$LORA_HEIST_RELEASE" "$STAGE/reused_release"
+  echo "Including the verified reusable adapter release."
+fi
 find "$STAGE" -type d -name __pycache__ -prune -exec rm -rf {} + 2>/dev/null || true
 find "$STAGE" -type d -name '*.egg-info' -prune -exec rm -rf {} + 2>/dev/null || true
 # Single zip preserves the package tree (Kaggle datasets flatten folders otherwise).
@@ -71,7 +82,7 @@ done
 # --- write kernel metadata and push -----------------------------------------
 PUSH="$(mktemp -d)"
 trap 'rm -rf "$STAGE" "$BUILD" "$PUSH"' EXIT
-cp kaggle/lora_heist_prototype.ipynb "$PUSH/"
+cp "${LORA_HEIST_NOTEBOOK:-kaggle/lora_heist_prototype.ipynb}" "$PUSH/lora_heist_prototype.ipynb"
 
 # --- inject the HF token from the git-ignored .env into the PUSHED copy only --
 # The repo notebook keeps HF_TOKEN_OVERRIDE = "". The value is never printed.
@@ -115,11 +126,11 @@ cat > "$PUSH/kernel-metadata.json" <<JSON
 JSON
 
 echo "Pushing kernel $KERNEL (this starts a run) ..."
-( cd "$PUSH" && kaggle kernels push -p . )
+( cd "$PUSH" && kaggle kernels push -p . --accelerator NvidiaTeslaT4 )
 echo
 echo "Kernel: https://www.kaggle.com/code/$KERNEL"
 echo "Status: kaggle kernels status $KERNEL"
-echo "Output: kaggle kernels output $KERNEL -p kaggle_output/"
+echo "Logs only: kaggle kernels output $KERNEL -p kaggle_output/ --file-pattern '.*\\.log$'"
 echo
 echo "The HF token comes from the git-ignored .env (HF_TOKEN=...). Keep this"
 echo "kernel private: the pushed copy contains the token in its first cell."

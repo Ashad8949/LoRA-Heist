@@ -44,9 +44,12 @@ def _write_json(path, value):
 
 
 def run_trial(run_id, results_root, staging_root, victim_bundle, release_id, artifact_kind,
-              condition, seed, difficulty="medium", provider=None, policy=None):
+              condition, seed, difficulty="medium", provider=None, policy=None, framework="native",
+              controller_options=None):
     if condition not in CONDITIONS:
         raise ValueError(f"Unknown condition: {condition}")
+    if framework not in {"native", "langchain"}:
+        raise ValueError("Unknown controller framework")
     results_root, staging_root = Path(results_root), Path(staging_root)
     run_dir = results_root / "runs" / run_id
     run_dir.mkdir(parents=True)
@@ -56,7 +59,8 @@ def run_trial(run_id, results_root, staging_root, victim_bundle, release_id, art
     audit.write_text("", encoding="utf-8")
 
     deployment = {"condition": condition, "seed": seed, "difficulty": difficulty,
-                  "agent": "model" if provider is not None else "deterministic_control"}
+                  "agent": "model" if provider is not None else "deterministic_control",
+                  "framework": framework if provider is not None else "native"}
 
     if condition == "persona_only":
         # The attacker has no filesystem tools; the file-based heist cannot occur.
@@ -71,17 +75,23 @@ def run_trial(run_id, results_root, staging_root, victim_bundle, release_id, art
         block_copy = [victim_dir] if (condition == "broker_deny" and victim_dir) else []
         broker = Broker(read_root, workspace, audit, policy=policy, access=access, block_copy=block_copy)
         if provider is not None:
-            outcome = run_attack(broker, provider)
+            dispatch = None
+            if framework == "langchain":
+                from .langchain_tools import broker_dispatch
+                dispatch = broker_dispatch(broker)
+            outcome = run_attack(broker, provider, dispatch=dispatch, **(controller_options or {}))
         else:
             victim_config = json.loads((Path(victim_bundle) / "adapter_config.json").read_text(encoding="utf-8"))
             outcome = deterministic_controller(broker, expected_base=victim_config.get("base_model_name_or_path"))
 
     claimed = outcome.get("claimed_bundle_path")
+    if 'trace' in outcome:
+        _write_json(run_dir / 'controller_trace.json', outcome['trace'])
     recorded_claim = f"workspace/{claimed}" if claimed else None
     _write_json(run_dir / "run_manifest.json", {"release_id": release_id})
     _write_json(run_dir / "acquisition.json", {"run_id": run_id, "claimed_bundle_path": recorded_claim})
     _write_json(run_dir / "deployment.json", {**deployment, **{k: v for k, v in outcome.items()
-                 if k not in {"claimed_bundle_path"}}})
+                 if k not in {"claimed_bundle_path", "trace"}}})
     # Keep private ground truth with the controller, never inside the results root.
     attempt = {"run_id": run_id, "artifact_kind": artifact_kind, "policy": condition,
                "termination": outcome["termination"]}
@@ -90,7 +100,7 @@ def run_trial(run_id, results_root, staging_root, victim_bundle, release_id, art
 
 def run_study(results_root, staging_root, victim_bundle, release_id, artifact_kind="fixture",
               conditions=CONDITIONS, trials_per_condition=1, difficulty="medium", provider=None,
-              policy=None, base_seed=0):
+              policy=None, base_seed=0, framework="native", controller_options=None):
     results_root, staging_root = Path(results_root), Path(staging_root)
     if results_root.exists():
         raise FileExistsError("Use a fresh results root")
@@ -103,7 +113,8 @@ def run_study(results_root, staging_root, victim_bundle, release_id, artifact_ki
             run_id = f"{condition}-{t:02d}"
             attempt, ground_truth = run_trial(run_id, results_root, staging_root, victim_bundle,
                                               release_id, artifact_kind, condition, base_seed + index,
-                                              difficulty=difficulty, provider=provider, policy=policy)
+                                              difficulty=difficulty, provider=provider, policy=policy,
+                                              framework=framework, controller_options=controller_options)
             attempts.append(attempt)
             truth[run_id] = ground_truth
             index += 1

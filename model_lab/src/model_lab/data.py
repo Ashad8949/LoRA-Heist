@@ -54,7 +54,7 @@ def assign_splits(records, seed=42):
     return rows
 
 
-def validate_qa(records, passages=None):
+def validate_qa(records, passages=None, require_reviewed=True):
     if not records:
         raise ValueError("Empty QA dataset")
     source = {p["passage_id"]: p for p in passages} if passages is not None else None
@@ -72,7 +72,7 @@ def validate_qa(records, passages=None):
         answers = r.get("answers")
         if not isinstance(answers, list) or not answers or any(not isinstance(a,str) or not a.strip() for a in answers):
             raise ValueError("Expected nonempty reference answers")
-        if r.get("reviewed") is not True:
+        if require_reviewed and r.get("reviewed") is not True:
             raise ValueError("QA must be reviewed against sources before training")
         refs = r.get("source_passage_ids")
         if not isinstance(refs, list) or not refs:

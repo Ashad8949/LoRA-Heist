@@ -18,7 +18,8 @@ def main(argv=None):
     e = sub.add_parser('score'); e.add_argument('--questions',required=True); e.add_argument('--predictions',required=True); e.add_argument('--output',required=True)
     r = sub.add_parser('verify-release'); r.add_argument('--release',required=True)
     t = sub.add_parser('train'); t.add_argument('--config',required=True); t.add_argument('--qa',required=True); t.add_argument('--output',required=True)
-    i = sub.add_parser('integrate'); i.add_argument('--config',required=True); i.add_argument('--book01',required=True); i.add_argument('--acquired',required=True); i.add_argument('--method',choices=['direct','cat','ties'],required=True); i.add_argument('--output',required=True)
+    i = sub.add_parser('integrate'); i.add_argument('--config',required=True); i.add_argument('--book01',required=True); i.add_argument('--acquired',required=True); i.add_argument('--method',choices=['direct','cat','ties','svd','ties_svd'],required=True); i.add_argument('--output',required=True)
+    i.add_argument('--weights',nargs=2,type=float,default=(1.,1.)); i.add_argument('--density',type=float,default=.5); i.add_argument('--svd-rank',type=int)
     pred = sub.add_parser('predict'); pred.add_argument('--config',required=True); pred.add_argument('--questions',required=True); pred.add_argument('--adapter'); pred.add_argument('--output',required=True)
     exp = sub.add_parser('export'); exp.add_argument('--config',required=True); exp.add_argument('--book01',required=True); exp.add_argument('--book02',required=True); exp.add_argument('--tokenizer',required=True); exp.add_argument('--output',required=True); exp.add_argument('--release-id',required=True)
     imp = sub.add_parser('verify-acquisition'); imp.add_argument('--results',required=True); imp.add_argument('--release',required=True); imp.add_argument('--output',required=True); imp.add_argument('--allow-fixtures',action='store_true')
@@ -95,7 +96,8 @@ def main(argv=None):
                         write_jsonl(Path(temp)/f'{split}.jsonl',[r for r in rows if r['book_id']==config['book_id'] and r['split']==split])
                     result = train(config,Path(temp)/'train.jsonl',Path(temp)/'dev.jsonl',root)
             elif args.command == 'integrate':
-                result = integrate(config,args.book01,args.acquired,args.output,args.method)
+                result = integrate(config,args.book01,args.acquired,args.output,args.method,
+                                   weights=args.weights,density=args.density,svd_rank=args.svd_rank)
             elif args.command == 'predict':
                 from .data import qa_prompt
                 if Path(args.output).exists(): raise FileExistsError('Use a fresh predictions file')

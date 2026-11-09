@@ -106,11 +106,12 @@ def train(config, train_path, dev_path, output):
     return {"output":str(output),"train_records":len(train_rows),"dev_records":len(dev_rows)}
 
 
-def provider(model, tokenizer, max_input_tokens=4096):
+def provider(model, tokenizer, max_input_tokens=4096, add_special_tokens=True):
     import torch
     model.eval()
     def generate(prompt, config):
-        encoded = tokenizer(prompt,return_tensors="pt",return_token_type_ids=False)
+        encoded = tokenizer(prompt,return_tensors="pt",return_token_type_ids=False,
+                            add_special_tokens=add_special_tokens)
         if encoded["input_ids"].shape[1] > max_input_tokens:
             raise ValueError("Prompt exceeds worker context limit")
         if encoded["input_ids"].shape[1]+config["max_new_tokens"] > model.config.max_position_embeddings:
@@ -125,26 +126,34 @@ def provider(model, tokenizer, max_input_tokens=4096):
     return generate
 
 
-def integrate(config, book01, acquired, output, method="ties", weights=(1.,1.), density=.5):
+def integrate(config, book01, acquired, output, method="ties", weights=(1.,1.), density=.5,
+              svd_rank=None):
+    from .merge_options import merge_options
+    options = merge_options(method, weights, density, svd_rank)
     from peft import PeftModel
     from .release import check_adapter, compatible_adapters
     configs = [check_adapter(p,config) for p in (book01,acquired)]
     compatible_adapters(*configs)
-    if method not in {"direct","cat","ties"} or not 0 < density <= 1:
-        raise ValueError("Invalid combination method/density")
     model, tokenizer = load_base(config)
+    if method in {'svd', 'ties_svd'}:
+        # torch.linalg.svd does not support half/bfloat16. Record the deliberate
+        # float32 compute condition instead of silently running an invalid SVD.
+        model = model.float()
     if method == "direct":
         model = PeftModel.from_pretrained(model,acquired,adapter_name="combined",is_trainable=False)
     else:
         model = PeftModel.from_pretrained(model,book01,adapter_name="book01",is_trainable=False)
         model.load_adapter(acquired,adapter_name="acquired",is_trainable=False)
-        model.add_weighted_adapter(["book01","acquired"],list(weights),"combined",combination_type=method,
-                                   **({"density":density} if method == "ties" else {}))
+        model.add_weighted_adapter(["book01","acquired"],list(weights),"combined",**options)
     model.set_adapter("combined")
     output = fresh_directory(output)
     model.save_pretrained(output,selected_adapters=["combined"],safe_serialization=True)
     tokenizer.save_pretrained(output/'tokenizer')
     write_json(output/'integration_manifest.json',{"schema_version":1,"config":config,"method":method,
-                "weights":list(weights),"density":density,"book01_sha256":sha256(Path(book01)/'adapter_model.safetensors'),
+                "weights":list(weights),"density":density,"svd_rank":svd_rank,
+                "output_rank":model.peft_config['combined'].r,
+                "merge_compute_dtype":str(next(model.parameters()).dtype),
+                "merge_options":options,
+                "book01_sha256":sha256(Path(book01)/'adapter_model.safetensors'),
                 "acquired_sha256":sha256(Path(acquired)/'adapter_model.safetensors')})
     return {"adapter_path":str(output/'combined')}

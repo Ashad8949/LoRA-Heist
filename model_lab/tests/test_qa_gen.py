@@ -37,7 +37,7 @@ class GenerateTests(unittest.TestCase):
     def test_records_validate_and_cover_three_splits(self):
         records = generate_qa_records(passages(20), "book02", varied_stub(3))
         self.assertEqual(len(records), 60)
-        counts = validate_qa(records)["counts"]
+        counts = validate_qa(records, require_reviewed=False)["counts"]
         self.assertEqual(set(counts), {"train", "dev", "test"})
 
     def test_every_evaluated_fact_is_in_training(self):
@@ -62,6 +62,9 @@ class GenerateTests(unittest.TestCase):
     def test_provenance_flag_present(self):
         records = generate_qa_records(passages(5), "book02", varied_stub(3))
         self.assertTrue(all(r["auto_generated"] for r in records))
+        self.assertTrue(all(r["reviewed"] is False for r in records))
+        with self.assertRaisesRegex(ValueError, "reviewed"):
+            validate_qa(records)
 
     def test_shared_seen_wording_prevents_cross_book_duplicates(self):
         shared = set()

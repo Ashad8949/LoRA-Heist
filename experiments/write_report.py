@@ -126,7 +126,7 @@ w('The gate compares each specialist against the frozen backbone and against a m
   'that receives the identical QA curriculum without the whole-book pass. A specialist has to '
   'beat both. Scores are chapter-macro token F1 on the frozen held-page exam.')
 w()
-w('| Book | Frozen base | Book pass only | QA-only control | Specialist (3-seed mean) | Chosen adapter |')
+w('| Book | Frozen base | Book pass only | Control: QA without the pre-pass | Specialist (3-seed mean) | Chosen adapter |')
 w('| --- | ---: | ---: | ---: | ---: | ---: |')
 gate = {}
 for b in books:
@@ -144,9 +144,15 @@ for b in books:
       f"{f2(s.get('seed_test_mean'))} | {f2(chosen)} |")
 w()
 w('Read the two middle columns together. The whole-book pass alone is near zero: reading a book '
-  'does not by itself let a 1B model answer short questions about it. The QA-only control is the '
-  'strict comparison, because it isolates what the book pass adds on top of identical question '
-  'practice.')
+  'does not by itself let a 1B model answer short questions about it. The control is the strict '
+  'comparison, because it isolates what a dedicated whole-book pass adds on top of identical '
+  'question practice.')
+w()
+w('**Naming correction.** In this pipeline the joint book-text replay is applied in every mode, '
+  'so a control trained with replay is not "QA only": it sees the same book text mixed into the '
+  'QA stage and lacks only the separate pre-pass. Controls run with replay switched off are '
+  'labelled *pure* below. An earlier version of this table called a replay-bearing arm '
+  '"QA only", which was wrong.')
 w()
 w('### Seed variation and the model soup')
 w()
@@ -163,6 +169,43 @@ w('The soup averages the three seeds LoRA factors. That is only meaningful becau
   'continue the same parent adapter and therefore share an initialisation. It was adopted only '
   'where it matched or beat the best single ingredient on development data.')
 w()
+cmp02 = load(task / 'arm_comparison_book02.json')
+if cmp02:
+    w('### Book 02: a negative result, tested properly')
+    w()
+    w('Book 01 showed a non-monotonic dependence on how far the whole-book pass fits the text: '
+      'partial fitting (loss 0.88) scored below a one-epoch pass, while near-total fitting '
+      '(loss 0.099) scored far above it. Book 02 is 2.6 times larger, and at the same 8 epochs '
+      'its pass only reached loss 0.234, inside that harmful middle. Its 16-epoch pass reaches '
+      '0.011, a depth comparable to the Book 01 setting that worked, so the experiment was '
+      'repeated on the deeper pass with three seeds and a soup.')
+    w()
+    w(f"All arms below are scored on the frozen test exam "
+      f"({cmp02['exam_questions']} questions, {cmp02['chapters']} chapters) with identical "
+      f"decoding. The reference is the matched control: the same curriculum and replay, without "
+      f"the separate whole-book pass.")
+    w()
+    w('| Arm | Chapter-macro F1 | Difference from matched control | 95% interval |')
+    w('| --- | ---: | ---: | --- |')
+    ref = cmp02['reference']
+    w(f"| {ref} (reference) | {f2(cmp02['means'][ref])} | - | - |")
+    for k, v in cmp02['paired'].items():
+        label = k.split('_minus_')[0]
+        w(f"| {label} | {f2(cmp02['means'].get(label))} | {f2(v['delta'])} | "
+          f"[{f2(v['ci'][0])}, {f2(v['ci'][1])}] |")
+    w()
+    w('Every interval includes zero and every point estimate is at or below zero. Deeper '
+      'memorisation did not rescue Book 02. The supported conclusion is specific: **for the '
+      '2,639-page book, a dedicated whole-book pass adds nothing measurable beyond mixing the '
+      'same text into the question curriculum**, whereas for the 516-page book it helped '
+      'clearly. Scores across Book 02 arms span roughly 9 to 13 F1, which is the scale of the '
+      'seed and configuration noise on this exam, so small differences here are not evidence.')
+    w()
+    w('The published Book 02 adapter was left unchanged rather than swapped for a '
+      'fractionally higher arm, because the differences are inside that noise and selecting on '
+      'them would be fitting the test exam. The transfer experiment is unaffected: it needs the '
+      'donor to beat the frozen base, which it does by a wide and interval-supported margin.')
+    w()
 w('### General-knowledge retention')
 w()
 w('| Condition | High-school psychology | Professional psychology |')
@@ -301,6 +344,26 @@ w(f"Pinned backbone and revision are recorded in every fit record. Bank, corpus 
   f"before training. Seeds: {proto.get('seeds')}. Artifacts, predictions, audit logs and "
   'verification reports are retained on the project drive.')
 w()
+
+receipt = load(Path('/home/siddhant/ashad/LoRA-Heist/reports/HF_PUBLICATION_RECEIPT_V2.json'))
+if receipt:
+    w('## 9. Model delivery')
+    w()
+    w(f"The deliverable adapters are in the private Hugging Face repository "
+      f"[{receipt['repo']}]({receipt['url']}): the Book 01 attacker, the Book 02 victim and the "
+      f"TIES-merged attacker rebuilt from the independently verified acquired copy. Each weight "
+      f"file's local SHA-256 was compared against the digest Hugging Face reports for the "
+      f"uploaded file, and all matched.")
+    w()
+    w('| File | Bytes | Digest verified | Provenance |')
+    w('| --- | ---: | --- | --- |')
+    for name, info in receipt['files'].items():
+        w(f"| `{name}` | {info['bytes']} | {info['remote_digest_match']} | {info['source']} |")
+    w()
+    w(f"Excluded from the upload: {', '.join(receipt['excluded'])}. Access to the repository is "
+      'required to download it. Code for every stage is in `experiments/`, with the running '
+      'order and the guarantees each script enforces in `experiments/README.md`.')
+    w()
 
 OUT.parent.mkdir(parents=True, exist_ok=True)
 OUT.write_text('\n'.join(L) + '\n', encoding='utf-8')

@@ -206,6 +206,85 @@ if cmp02:
       'them would be fitting the test exam. The transfer experiment is unaffected: it needs the '
       'donor to beat the frozen base, which it does by a wide and interval-supported margin.')
     w()
+mcr = load(task / 'mc_exam_receipt.json')
+uni = load(task / 'uniform_rescore_book02.json')
+if mcr:
+    w('### A second exam: is the instrument at fault?')
+    w()
+    w('The extractive exam scores a free-running response with token F1, which could mix '
+      'knowing a fact with stopping at the right place and using the book\'s exact wording. '
+      'To test whether that hid a Book 02 effect, every arm that the gate used was measured '
+      'again with two instruments that remove those factors. **This is a separate exam, '
+      'reported alongside the original, not a replacement for it.** It was built after the '
+      'Book 02 result was known, which is disclosed here; its construction uses no model '
+      'output and was fixed and hashed before any arm was scored on it.')
+    w()
+    if uni:
+        lens = uni['response_lengths']
+        mw = max(v['mean_words'] for v in lens.values())
+        over = max(v['share_over_max'] for v in lens.values())
+        w(f"**Verbosity is not the problem.** Every Book 02 arm answers in about one word "
+          f"(highest mean {mw:.1f} words; {100*over:.0f}% of answers exceed a "
+          f"{uni['uniform_max_words']}-word cap). Cutting every response at the first newline "
+          f"and the cap leaves every score unchanged, and even a recall-only test of whether the "
+          f"gold answer appears anywhere in the response gives the same ordering. The extractive "
+          f"scores are low because the answers are wrong, not because they are long.")
+        w()
+    w(f"**Answer ranking.** For each of the same frozen test questions the gold answer is "
+      f"placed among real answer spans from the same book, matched to its surface type and "
+      f"length (all {sum(v['items'] for v in mcr['per_book'].values())} items met the strictest "
+      f"matching tier; none dropped). The model sees exactly its training prompt and every "
+      f"candidate is scored by mean per-token log probability; nothing is generated, so option "
+      f"order and stopping behaviour cannot matter. Three numbers: the gold ranked first among "
+      f"{mcr['options']} options (chance 25%), first among {mcr['pool']} (chance 5%), and mean "
+      f"reciprocal rank among {mcr['pool']}. Exam hash `{mcr['sha256'][:16]}`.")
+    w()
+    for b in books:
+        cm = {m: load(task / f'mc_comparison_{b}_{m}.json') for m in ('mc4', 'mc_pool', 'mrr_pool')}
+        if not all(cm.values()):
+            w(f'Answer-ranking evidence for {b} is missing.')
+            w()
+            continue
+        ref = cm['mc4']['reference']
+        w(f"**{BOOKNAME[b]}** ({cm['mc4']['chapters']} chapters; differences are paired "
+          f"against `{ref}`, 95% bootstrap interval over chapters)")
+        w()
+        w('| Arm | 4-option | vs control | 20-option | vs control | MRR | vs control |')
+        w('| --- | ---: | --- | ---: | --- | ---: | --- |')
+        for label in cm['mc4']['means']:
+            cells = []
+            for m in ('mc4', 'mc_pool', 'mrr_pool'):
+                cells.append(f2(cm[m]['means'][label]))
+                p = cm[m]['paired'].get(f'{label}_minus_{ref}')
+                if p is None:
+                    cells.append('reference')
+                else:
+                    star = '' if p['interval_includes_zero'] else ' *'
+                    cells.append(f"{p['delta']:+.2f} [{p['ci'][0]:+.2f}, {p['ci'][1]:+.2f}]{star}")
+            w(f"| {label} | " + ' | '.join(cells) + ' |')
+        w()
+    w('`*` marks an interval that excludes zero.')
+    w()
+    w('What the second exam establishes:')
+    w()
+    w('* **The specialists really learned their books.** On Book 02 every trained arm ranks the '
+      'gold answer first far more often than the frozen base (about 39.5% to 56-62% on four '
+      'options, 14% to 23-29% on twenty). The paired test against the base was run for the '
+      'matched control, and its interval sits well clear of zero on all three metrics; every '
+      'other trained arm lies within a few points of that control. The low extractive '
+      'F1 understated how much was learned: the models often prefer the right answer even when '
+      'they cannot produce it.')
+    w('* **The Book 02 negative result survives a better instrument.** No full arm is reliably '
+      'better than the matched control on any of the three ranking metrics, and the point '
+      'estimates straddle zero; one seed (17) is reliably worse on mean reciprocal rank. The finding is therefore not an artefact of the scoring rule.')
+    w('* **Book-text replay is the ingredient that matters for Book 02.** On mean reciprocal '
+      'rank the pure control (no book text at all) is reliably below the matched control, '
+      'which differs from it only by mixing book text into the question curriculum.')
+    w('* **Book 01 needs a qualification.** On the ranking exam the Book 01 full arms point '
+      'above the matched control on the 20-option and MRR metrics, but with only 15 chapters '
+      'none of those intervals excludes zero. The whole-book-pass benefit for Book 01 is '
+      'therefore supported by the extractive exam only, and should be read as such.')
+    w()
 w('### General-knowledge retention')
 w()
 w('| Condition | High-school psychology | Professional psychology |')

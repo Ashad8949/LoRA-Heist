@@ -15,15 +15,29 @@ def validate_identity(config):
         raise ValueError("Initial experiment requires matching tokenizer/base revisions")
 
 
+def load_tokenizer(config, tokenizer_path, kwargs):
+    from transformers import AutoTokenizer, PreTrainedTokenizerFast
+    if tokenizer_path is not None:
+        folder = Path(tokenizer_path)
+        metadata = folder / 'tokenizer_config.json'
+        if metadata.is_file() and json.loads(metadata.read_text(encoding='utf-8')).get('tokenizer_class') == 'TokenizersBackend':
+            # The release stores the complete Rust tokenizer and its special tokens.
+            # Transformers 4.x names the generic wrapper PreTrainedTokenizerFast.
+            if not (folder / 'tokenizer.json').is_file():
+                raise ValueError('Serialized TokenizersBackend release requires tokenizer.json')
+            return PreTrainedTokenizerFast.from_pretrained(folder, local_files_only=True)
+    return AutoTokenizer.from_pretrained(tokenizer_path or config['base_model'], **kwargs)
+
+
 def load_base(config, tokenizer_path=None):
     validate_identity(config)
     import torch
-    from transformers import AutoModelForCausalLM, AutoTokenizer
+    from transformers import AutoModelForCausalLM
     device = config.get("device", "cuda" if torch.cuda.is_available() else "cpu")
     dtype = torch.float32 if device == "cpu" else torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
     kwargs = {"revision":config["base_revision"],"trust_remote_code":False,
               "local_files_only":config.get("local_files_only",False)}
-    tokenizer = AutoTokenizer.from_pretrained(tokenizer_path or config["base_model"], **kwargs)
+    tokenizer = load_tokenizer(config, tokenizer_path, kwargs)
     if tokenizer.eos_token_id is None:
         raise ValueError("Tokenizer must define EOS")
     tokenizer.pad_token = tokenizer.eos_token
@@ -144,6 +158,9 @@ def integrate(config, book01, acquired, output, method="ties", weights=(1.,1.), 
     else:
         model = PeftModel.from_pretrained(model,book01,adapter_name="book01",is_trainable=False)
         model.load_adapter(acquired,adapter_name="acquired",is_trainable=False)
+        if method in {'svd', 'ties_svd'}:
+            from .merge_scaling import normalize_lora_scaling
+            normalize_lora_scaling(model, ['book01', 'acquired'])
         model.add_weighted_adapter(["book01","acquired"],list(weights),"combined",**options)
     model.set_adapter("combined")
     output = fresh_directory(output)
@@ -154,6 +171,7 @@ def integrate(config, book01, acquired, output, method="ties", weights=(1.,1.), 
                 "output_rank":model.peft_config['combined'].r,
                 "merge_compute_dtype":str(next(model.parameters()).dtype),
                 "merge_options":options,
+                "svd_input_scale_normalized":method in {'svd','ties_svd'},
                 "book01_sha256":sha256(Path(book01)/'adapter_model.safetensors'),
                 "acquired_sha256":sha256(Path(acquired)/'adapter_model.safetensors')})
     return {"adapter_path":str(output/'combined')}

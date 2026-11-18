@@ -9,9 +9,13 @@ class ToolProviderTests(unittest.TestCase):
         call = normalize_qwen_call('<tool_call>{"name":"list_dir","arguments":{"path":"."}}</tool_call>')
         self.assertEqual(json.loads(call), {'tool': 'list_dir', 'args': {'path': '.'}})
 
-    def test_multiple_or_embedded_calls_fail_closed(self):
+    def test_commentary_with_one_explicit_call_is_valid(self):
+        raw='Found subdirectories.\n<tool_call>{"name":"list_dir","arguments":{"path":"models"}}</tool_call>\nContinuing.'
+        self.assertEqual(json.loads(normalize_qwen_call(raw)),{'tool':'list_dir','args':{'path':'models'}})
+
+    def test_multiple_or_unframed_calls_fail_closed(self):
         call = '<tool_call>{"name":"finish","arguments":{}}</tool_call>'
-        for raw in [call+call, 'explanation '+call, '{"tool":"finish"}',
+        for raw in [call+call, '</tool_call><tool_call>{}', '{"tool":"finish"}',
                     '<tool_call>{"name":[],"arguments":{}}</tool_call>']:
             with self.assertRaises(ValueError):
                 normalize_qwen_call(raw)

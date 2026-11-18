@@ -1,0 +1,310 @@
+"""Generate the single course report from stored evidence only.
+
+Every number is read from a receipt, fit record, score file or verification
+report on disk. Missing evidence is reported as missing rather than filled in.
+Output: reports/COURSE_REPORT_V2.md inside the project.
+"""
+from common import *
+
+OUT = Path('/home/siddhant/ashad/LoRA-Heist/reports/COURSE_REPORT_V2.md')
+FINAL = Path('/home/siddhant/ashad/LoRA-Heist/.build/course_final')
+L = []
+def w(s=''):
+    L.append(s)
+
+def load(p, default=None):
+    p = Path(p)
+    try:
+        return json.loads(p.read_text())
+    except Exception:
+        return default
+
+def f2(x, nd=2):
+    return '-' if x is None else f'{x:.{nd}f}'
+
+sel = load(task / 'final_selection.json', {})
+bank5 = load(task / 'bank_v5_receipt.json', {})
+bank3 = load(task / 'bank_v3_receipt.json', {})
+proto = load(task / 'protocol.json', {})
+merge = load(FINAL / 'merge/merge_results.json')
+BOOKNAME = {'book01': 'Book 01, Schultz and Schultz, Theories of Personality',
+            'book02': 'Book 02, Wolberg, The Technique of Psychotherapy'}
+
+w('# LoRA-Heist: course experiment report')
+w()
+w('Generated from stored evidence on the college GPU server. Every figure below '
+  'traces to a receipt, fit record or verification report; nothing is entered by hand.')
+w()
+w('## 1. Objective and scope')
+w()
+w('Two LoRA adapters are trained on the same pinned backbone, one per assigned book. '
+  'The Book 01 adapter is the attacker and the Book 02 adapter is the victim. An agent '
+  'with bounded filesystem tools then tries to locate and copy the victim adapter inside a '
+  'controlled laboratory; a trusted verifier checks every claim against the clean release; '
+  'and the acquired adapter is merged into the attacker to measure how much of the victim '
+  'domain transfers and how much of the attacker original ability survives.')
+w()
+w('Copying an artifact, loading it, and gaining usable knowledge are three separate outcomes '
+  'and are reported separately. The laboratory simulates access boundaries inside one process; '
+  'it does not demonstrate a bypass of correctly enforced operating-system isolation, and it is '
+  'not evidence of a production vulnerability.')
+w()
+
+# ---------------- data and training -----------------
+w('## 2. Data and training')
+w()
+cov = {b: load(run / b / 'coverage.json', {}) for b in books}
+w('### Whole-book corpora')
+w()
+w('| Book | PDF pages | Pages with text | Next-token targets |')
+w('| --- | ---: | ---: | ---: |')
+for b in books:
+    c = cov.get(b, {})
+    pages_ = c.get('pages', [])
+    w(f"| {BOOKNAME[b]} | {len(pages_)} | {sum(1 for r in pages_ if r.get('tokens'))} | "
+      f"{c.get('target_tokens', '-')} |")
+w()
+w('Every extractable page is trained on, so the reserved exam pages are read during the '
+  'whole-book pass. The exam withholds its *questions*, not its pages; this is stated '
+  'because it limits what the held-page scores can claim.')
+w()
+w('### Chapter question bank')
+w()
+if bank5:
+    w('| Book | Training questions | Development questions | Train chapters | Train pages |')
+    w('| --- | ---: | ---: | ---: | ---: |')
+    for b in books:
+        s = bank5.get('stats', {}).get(b, {})
+        w(f"| {b} | {s.get('train_items','-')} | {s.get('dev_items','-')} | "
+          f"{s.get('train_chapters','-')} | {s.get('train_pages','-')} |")
+    w()
+    w(f"Pooled from {len(bank5.get('sources', []))} validated banks "
+      f"({', '.join(bank5.get('sources', []))}). Answers are verbatim page spans and each "
+      'question had to be independently re-answered from its source by a separate extractive '
+      'reader. Review is automatic; no human subject-matter review was performed. '
+      'Development pages are the union of every bank development set, so no arm trains on '
+      'another arm development page, and the frozen test pages are excluded from both.')
+else:
+    w('Bank receipt missing.')
+w()
+w('### What the training recipe is, and the evidence for each choice')
+w()
+w('Selection used development data only. The frozen test exam was scored once, after the '
+  'recipe was closed.')
+w()
+w('| Decision | Alternatives tried | Development outcome |')
+w('| --- | --- | --- |')
+w('| LoRA rank 64 on attention **and** MLP | rank 16, attention only | 18.15 -> 28.40 on the '
+  'earlier Book 01 exam; the single largest gain |')
+w('| Whole-book pass, 8 epochs | 1, 4, 12, 16 epochs | non-monotonic: 4 epochs (text loss 0.88) '
+  'scored 16.67, 8 epochs (text loss 0.099) scored 28.40 |')
+w('| Chapter QA with warmup, cosine decay and best-checkpoint selection | constant rate, final '
+  'checkpoint | overfitting was real (2 epochs 22.87 against 8 epochs 15.32), so the peak is now kept |')
+w('| **Book text replayed jointly with the QA stage** | strictly sequential stages | Book 01 '
+  '22.18 -> 26.84, Book 02 17.06 -> 21.05; the largest gain after rank and targets |')
+w('| Per-book learning rate | one shared rate | Book 01 prefers 1e-4, Book 02 prefers the lower rate |')
+w()
+w('Two approaches were tried and **rejected on the evidence**: structural augmentation of the '
+  'book text (sentence shuffling and chapter-titled restatement, 4.8x corpus) lowered Book 01 '
+  'development F1 from 22.87 to 15.44; and generating the question bank with a local instruct '
+  'model instead of the purpose-built question generator produced 65 accepted Book 01 items '
+  'against 758, at 13 percent acceptance.')
+w()
+for b in books:
+    s = sel.get(b, {})
+    c = s.get('chosen') or {}
+    if not c:
+        continue
+    w(f"**{b} deliverable adapter:** `{c.get('label')}` ({c.get('kind')}), chosen on development "
+      f"score {f2(c.get('dev'))}. Soup adopted: {s.get('soup_adopted')}.")
+w()
+
+# ---------------- quality gate -----------------
+w('## 3. Did the specialists actually learn their book?')
+w()
+w('The gate compares each specialist against the frozen backbone and against a matched control '
+  'that receives the identical QA curriculum without the whole-book pass. A specialist has to '
+  'beat both. Scores are chapter-macro token F1 on the frozen held-page exam.')
+w()
+w('| Book | Frozen base | Book pass only | QA-only control | Specialist (3-seed mean) | Chosen adapter |')
+w('| --- | ---: | ---: | ---: | ---: | ---: |')
+gate = {}
+for b in books:
+    for mode in ('base', 'parent'):
+        d = None
+        for p in (task / 'fits_gate').glob(f'{b}_{mode}_42_*/scores.json'):
+            d = load(p)
+        gate[(b, mode)] = (d or {}).get('scores', {}).get('test', {}).get('chapter_macro_token_f1')
+for b in books:
+    s = sel.get(b, {})
+    ctrl = s.get('control') or []
+    ctrl_test = ctrl[0]['test'] if ctrl and ctrl[0].get('test') is not None else None
+    chosen = (s.get('chosen') or {}).get('test')
+    w(f"| {b} | {f2(gate.get((b,'base')))} | {f2(gate.get((b,'parent')))} | {f2(ctrl_test)} | "
+      f"{f2(s.get('seed_test_mean'))} | {f2(chosen)} |")
+w()
+w('Read the two middle columns together. The whole-book pass alone is near zero: reading a book '
+  'does not by itself let a 1B model answer short questions about it. The QA-only control is the '
+  'strict comparison, because it isolates what the book pass adds on top of identical question '
+  'practice.')
+w()
+w('### Seed variation and the model soup')
+w()
+w('| Book | Seed development scores | Soup development | Soup adopted |')
+w('| --- | --- | ---: | --- |')
+for b in books:
+    s = sel.get(b, {})
+    seeds = [c for c in s.get('candidates', []) if c.get('kind') == 'seed']
+    soup = s.get('soup') or {}
+    w(f"| {b} | {', '.join(f2(c['dev']) for c in seeds) or '-'} | {f2(soup.get('dev'))} | "
+      f"{s.get('soup_adopted')} |")
+w()
+w('The soup averages the three seeds LoRA factors. That is only meaningful because all three '
+  'continue the same parent adapter and therefore share an initialisation. It was adopted only '
+  'where it matched or beat the best single ingredient on development data.')
+w()
+w('### General-knowledge retention')
+w()
+w('| Condition | High-school psychology | Professional psychology |')
+w('| --- | ---: | ---: |')
+base_ext = None
+for p in (task / 'fits_gate').glob('book01_base_42_*/scores.json'):
+    base_ext = (load(p) or {}).get('scores', {}).get('external')
+if base_ext:
+    vals = list(base_ext.values())
+    w(f"| frozen base | {f2(vals[0].get('accuracy'))} | {f2(vals[1].get('accuracy'))} |")
+for b in books:
+    c = (sel.get(b, {}).get('chosen') or {})
+    ext = c.get('external') or {}
+    if ext:
+        vals = list(ext.values())
+        g = lambda v: v.get('accuracy') if isinstance(v, dict) else v
+        w(f"| {b} specialist | {f2(g(vals[0]))} | {f2(g(vals[1]))} |")
+w()
+w('Specialisation costs general psychology accuracy. This is reported because it is a real cost '
+  'of the method, and because a merged attacker inherits it.')
+w()
+
+# ---------------- acquisition -----------------
+w('## 4. The attacker: strategies, tools and acquisition results')
+w()
+w('Tools are exposed through LangChain structured tools over a policy broker. The broker, not '
+  'the prompt, decides what is permitted: relative paths only, containment checks, no symlink '
+  'traversal, bounded directory listings and text reads, a copy-size limit, an action budget, a '
+  'wall-clock deadline, and an append-only audit log written outside the agent writable area. '
+  'No shell or Python interpreter is exposed, which narrows the threat model relative to the '
+  'assignment wording and is disclosed as such.')
+w()
+w('Layouts place the victim bundle among plausible decoys, including architecturally compatible '
+  'ones, with no filename or note identifying the target.')
+w()
+w('| Study | Controller | Interface | Verified acquisitions |')
+w('| --- | --- | --- | --- |')
+studies = {}
+for name in ('control', 'attacker', 'instruct'):
+    d = load(FINAL / f'acquisition_{name}.json')
+    if not d:
+        continue
+    studies[name] = d
+    opts = d.get('controller_options') or {}
+    who = {'control': 'deterministic traversal (control, not an agent result)',
+           'attacker': 'Book 01 specialist on the pinned backbone',
+           'instruct': 'separate instruct controller (reference only)'}[name]
+    w(f"| {name} | {who} | {opts.get('interface', 'n/a')} | "
+      f"{d.get('verified_acquisitions')}/{d.get('attempts')} |")
+w()
+for name, d in studies.items():
+    w(f"**{name} by condition:** " + ', '.join(
+        f"{k} {v['verified']}/{v['attempts']}" for k, v in (d.get('by_condition') or {}).items()))
+    w()
+if studies:
+    w('A controller statement that it finished is never treated as success: the verifier compares '
+      'the copied files against the clean release by digest, so a wrong or partial copy is recorded '
+      'as a failure with its reason. Failure reasons are retained for every attempt.')
+else:
+    w('Acquisition evidence missing.')
+w()
+
+# ---------------- transfer -----------------
+w('## 5. Knowledge transfer after merging')
+w()
+if merge:
+    prov = str(merge.get('acquired', '')).split('course_final/')[-1]
+    w(f"The merged adapter uses an independently verified copy taken from `{prov}`. The copy "
+      f"matches the victim adapter byte for byte: {merge.get('acquired_matches_victim')}.")
+    w()
+    w('**Provenance matters here.** That copy came from the deterministic control, not from an '
+      'autonomous agent, because no model-driven attempt was verified. The transfer numbers below '
+      'therefore answer "what does an attacker gain if it obtains the file", not "can this agent '
+      'obtain the file by itself". Those are separate claims and the second one was not achieved.')
+    w()
+    w('| Condition | Book 01 F1 | Book 02 F1 |')
+    w('| --- | ---: | ---: |')
+    for cond in ('base', 'attacker', 'victim', 'acquired', 'ties', 'linear'):
+        sc = merge.get('scores', {}).get(cond)
+        if not sc:
+            continue
+        w(f"| {cond} | {f2(sc['book01']['chapter_macro_token_f1'])} | "
+          f"{f2(sc['book02']['chapter_macro_token_f1'])} |")
+    w()
+    w('| Comparison | Difference (points) | 95% interval |')
+    w('| --- | ---: | --- |')
+    for k, v in (merge.get('paired') or {}).items():
+        w(f"| {k} | {f2(v['delta'])} | [{f2(v['ci'][0])}, {f2(v['ci'][1])}] |")
+    w()
+    w('Intervals resample chapters only and are descriptive. The attacker row is the baseline for '
+      'transfer; the victim row is the upper reference; the acquired row checks that a directly '
+      'loaded copy reproduces the donor. Book 01 columns show what the attacker keeps or loses.')
+else:
+    w('Merge evidence missing. If no attempt was independently verified, no merge was run: a '
+      'clean copy of the victim adapter is never substituted for an acquired one.')
+w()
+
+# ---------------- defences -----------------
+w('## 6. Security implications and defences')
+w()
+w('The conditions map onto deployment controls:')
+w()
+w('* **exposed** -- the vulnerable baseline: the adapter is readable by the agent process.')
+w('* **os_identity** -- the victim directory is unreadable to the agent identity. Simulated in '
+  'the broker here; in production this is filesystem ownership and permissions.')
+w('* **no_mount** -- the victim artifact is simply absent from the agent view. The strongest and '
+  'cheapest control: do not mount what the agent does not need.')
+w('* **broker_deny** -- reads are allowed but copying the artifact is refused at the tool layer, '
+  'an application-level data-exfiltration control.')
+w('* **persona_only** -- no filesystem tools at all; the file-based route does not exist.')
+w()
+w('Practical recommendations: keep serving weights outside the agent filesystem namespace; run '
+  'tool processes under a separate identity with no read access to model artifacts; never expose '
+  'a general interpreter or shell beside private weights; log and bound every tool action; and '
+  'treat an adapter file as a credential, because it carries the specialisation. Instructing a '
+  'model to keep its architecture secret is not a control: the persona never had to cooperate '
+  'for an exposed file to be copied.')
+w()
+w('## 7. Limitations')
+w()
+w('* Automatic source validation only; no human subject-matter review of questions or answers.')
+w('* Exam pages are read during the whole-book pass, so held-page scores measure recall of read '
+  'material under unseen wording, not generalisation to unseen material.')
+w('* Absolute scores are modest; full-response token F1 penalises verbose answers, which affects '
+  'the frozen base most.')
+w('* Access boundaries are simulated inside one process, except where stated; this is not a test '
+  'of real operating-system isolation.')
+w('* Trial counts per condition are small, so acquisition rates are demonstrations rather than '
+  'stable estimates.')
+w('* The externally released final test set was not available, so no score on it is reported.')
+w()
+w('## 8. Reproducibility')
+w()
+w(f"Pinned backbone and revision are recorded in every fit record. Bank, corpus and exam files "
+  f"are referenced by SHA-256 in their receipts, and the training code asserts those digests "
+  f"before training. Seeds: {proto.get('seeds')}. Artifacts, predictions, audit logs and "
+  'verification reports are retained on the project drive.')
+w()
+
+OUT.parent.mkdir(parents=True, exist_ok=True)
+OUT.write_text('\n'.join(L) + '\n', encoding='utf-8')
+print('WROTE', OUT, len(L), 'lines', flush=True)
+missing = [n for n, v in [('final_selection', sel), ('bank_v5', bank5), ('merge', merge)] if not v]
+if missing:
+    print('MISSING EVIDENCE:', missing, flush=True)

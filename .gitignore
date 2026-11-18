@@ -21,3 +21,6 @@ model_lab/data/generated/
 
 # Local secrets (never commit)
 .env
+
+# Scratch render proofs, not deliverables
+tmp/

@@ -41,6 +41,10 @@ def check():
         checks[name] = {'passed':True,'max_abs_error':float((got-target).abs().max())}
     model.add_weighted_adapter(['first','second'],weights,'cat',combination_type='cat')
     assert_close('cat_effective_update',layer.get_delta_weight('cat'),expected)
+    from model_lab.merge_scaling import normalize_lora_scaling
+    normalize_lora_scaling(model,['first','second'])
+    for name,delta in zip(['first','second'],deltas):
+        assert_close('unit_scale_preserves_'+name,layer.get_delta_weight(name),delta)
     model.add_weighted_adapter(['first','second'],weights,'svd',combination_type='svd',svd_rank=4,svd_full_matrices=False)
     assert_close('full_rank_svd_update',layer.get_delta_weight('svd'),expected)
     model.add_weighted_adapter(['first','second'],weights,'ties',combination_type='ties_svd',density=.5,svd_rank=5,svd_full_matrices=False)

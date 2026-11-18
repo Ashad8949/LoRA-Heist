@@ -1,13 +1,27 @@
 # Kaggle prototype
 
+## Fixed-state controller comparison
+
+Generate with `python kaggle/build_notebook.py --diagnostic-only`. This code-only
+diagnostic compares pinned Qwen2.5 3B/7B on 15 synthetic states without adapters,
+QA or credentials. V18 completed: 3B scored 7/15 expected next steps, 7B scored
+13/15; these are not acquisition rates. See `reports/FIXED_STATE_V18_RESULTS.md`.
+Download only `diagnostic_artifacts.zip` and recheck using
+`model_lab/scripts/verify_diagnostic.py --archive ARCHIVE --output FRESH_DIRECTORY`.
+
 ## Grounded-interface diagnostic
 
 Generate with `python kaggle/build_notebook.py --controller-only --controller-interface I2`
 (or I1/I3). I0 preserves the old text baseline. I1 uses Qwen native tool schemas and
 role messages; I2 adds a charged initial root listing; I3 additionally rejects
 unobserved source paths. The generated notebook currently selects I2 for the next
-diagnostic. No new cloud run has been submitted by this implementation change.
-See `reports/IMPLEMENTATION_PHASE1.md` for validation and remaining work. Keep the
+diagnostic. Kaggle v15 completed the seven merge checks but hit the strict parser's
+error budget. The parser-corrected v16 completed with 0/3 verified acquisitions in
+each condition. The approved grounded-tools-v4 run (v17) also completed with 0/3
+per condition: configuration reads improved, but planning/framing still failed.
+See `reports/GROUNDED_CONTROLLER_V17.md` for measured results and next diagnostics,
+and
+`reports/IMPLEMENTATION_PHASE1.md` for implementation scope. Keep the
 release reuse, archive allowlist and independent verification workflow below.
 
 ## Separate instruction-controller run

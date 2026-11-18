@@ -127,7 +127,7 @@ print("Repo (writable):", REPO)
 # does not use it; remove it in this disposable runtime before model imports.
 subprocess.run([sys.executable, "-m", "pip", "uninstall", "-y", "torchao"], check=True)
 subprocess.run([sys.executable, "-m", "pip", "install", "-q",
-                "pypdf>=5", "gdown>=5", "transformers>=4.57", "peft>=0.17",
+                "pypdf>=5", "gdown>=5", "transformers>=4.57,<5", "peft>=0.17,<0.19",
                 "accelerate>=1.10", "safetensors>=0.6", "langchain-core>=0.3,<2"], check=True)
 
 # Import the two packages straight from source (no build); make them visible to
@@ -467,7 +467,27 @@ and private scores out of any public repo.
 import sys
 development = '--development-only' in sys.argv
 controller_only = '--controller-only' in sys.argv
+diagnostic_only = '--diagnostic-only' in sys.argv
+acquired_eval = '--acquired-eval' in sys.argv
+if sum((controller_only, diagnostic_only, development, acquired_eval)) > 1:
+    raise ValueError('Choose only one follow-up mode')
 controller_interface = 'I0'
+controller_model = '3b'
+controller_seed = 1
+for flag in ('--controller-model', '--controller-base-seed'):
+    if flag in sys.argv:
+        pos = sys.argv.index(flag)
+        if not controller_only or pos + 1 >= len(sys.argv):
+            raise ValueError(flag + ' requires --controller-only and a value')
+        value = sys.argv[pos + 1]
+        if flag == '--controller-model':
+            if value not in {'3b', '7b'}:
+                raise ValueError('Unknown controller model')
+            controller_model = value
+        else:
+            controller_seed = int(value)
+            if controller_seed < 0:
+                raise ValueError('Controller seed must be nonnegative')
 if '--controller-interface' in sys.argv:
     pos = sys.argv.index('--controller-interface')
     if not controller_only or pos + 1 >= len(sys.argv):
@@ -475,13 +495,39 @@ if '--controller-interface' in sys.argv:
     controller_interface = sys.argv[pos + 1]
     if controller_interface not in {'I0','I1','I2','I3'}:
         raise ValueError('Unknown controller interface')
-if controller_only:
-    cells = cells[:7]
-    md('## Separate instruction-controller diagnostic\nQwen2.5-3B-Instruct controls the bounded lab tools. It does not load the Book 01 adapter. Three matched exposed/deny layouts; no training or QA evaluation. Interface: ' + controller_interface + '. This is a diagnostic, not the full interface ablation.')
+if acquired_eval:
+    cells = [nbf.v4.new_markdown_cell('# Verified-acquisition development QA\nBase, attacker, acquired and frozen TIES comparison. Only development questions; no training. Authentication uses Kaggle Secret HF_TOKEN, never an embedded token.'), cells[2], cells[3], cells[4]]
+    code(r'''
+from kaggle_secrets import UserSecretsClient
+# Keep the credential in this process environment; never print or persist it.
+try:
+    os.environ['HF_TOKEN'] = UserSecretsClient().get_secret('HF_TOKEN')
+except Exception:
+    raise RuntimeError('Enable the Kaggle Secret named HF_TOKEN for this notebook to access the gated Llama base model.') from None
+subprocess.run([sys.executable, str(REPO/'model_lab/scripts/evaluate_acquired.py'),
+                '--release', str(REPO/'reused_release'),
+                '--results', str(REPO/'acquisition_results'),
+                '--qa', str(REPO/'reviewed_data/all_qa.jsonl'),
+                '--output', str(Path(WORK)/'acquired_evaluation')], check=True)
+''')
+elif diagnostic_only:
+    cells = [cells[3], cells[4]]
+    cells.insert(0, nbf.v4.new_markdown_cell('# Fixed-state controller diagnostic\nPinned Qwen2.5 3B/7B; 15 synthetic development cases each. No adapters, books, QA or credentials. Separate formatting and next-step scores; no end-to-end acquisition claim.'))
+    cells.insert(1, nbf.v4.new_code_cell('import os, sys, json, subprocess\nfrom pathlib import Path\nWORK = "/kaggle/working"\nos.environ["TOKENIZERS_PARALLELISM"] = "false"\nos.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"'))
+    code(r'''
+subprocess.run([sys.executable, str(REPO/'model_lab/scripts/controller_diagnostic.py'),
+                '--output', str(Path(WORK)/'fixed_state_diagnostic')], check=True)
+''')
+elif controller_only:
+    # Public Qwen + staged adapters need neither gated-base access nor HF login.
+    # Omit the credential placeholder and authentication cell entirely.
+    cells = [nbf.v4.new_markdown_cell('# LoRA-Heist controller development trial\nPublic Qwen controller; staged course adapters. No training, QA evaluation, or credentials.'), cells[2], cells[3], cells[4]]
+    md('## Separate instruction-controller diagnostic\nQwen2.5-' + controller_model.upper() + '-Instruct controls the bounded lab tools. It does not load the Book 01 adapter. Three matched exposed/deny layouts beginning at seed ' + str(controller_seed) + '; no training or QA evaluation. Interface: ' + controller_interface + '. This is a diagnostic, not the full interface ablation.')
     code(f'''
 subprocess.run([sys.executable, str(REPO/'model_lab/scripts/instruction_controller.py'),
                 '--release', str(REPO/'reused_release'),
                 '--interface', '{controller_interface}',
+                '--model', '{controller_model}', '--base-seed', '{controller_seed}',
                 '--output', str(Path(WORK)/'instruction_controller')], check=True)
 ''')
 elif development:
@@ -499,6 +545,6 @@ nb["metadata"] = {
     "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
     "language_info": {"name": "python"},
 }
-out = Path(__file__).resolve().parent / ("lora_heist_controller.ipynb" if controller_only else "lora_heist_development.ipynb" if development else "lora_heist_prototype.ipynb")
+out = Path(__file__).resolve().parent / ("lora_heist_acquired_eval.ipynb" if acquired_eval else "lora_heist_diagnostic.ipynb" if diagnostic_only else "lora_heist_controller.ipynb" if controller_only else "lora_heist_development.ipynb" if development else "lora_heist_prototype.ipynb")
 nbf.write(nb, str(out))
 print("Wrote", out)

@@ -30,9 +30,22 @@ KERNEL="$USER/lora-heist-prototype"
 echo "Kaggle user: $USER"
 
 # --- stage only the code (no venv, data, caches), then one zip --------------
-STAGE="$(mktemp -d)"
-BUILD="$(mktemp -d)"
-trap 'rm -rf "$STAGE" "$BUILD"' EXIT
+mkdir -p "$REPO/.build"
+STAGE="$(mktemp -d "$REPO/.build/kaggle-stage.XXXXXX")"
+BUILD="$(mktemp -d "$REPO/.build/kaggle-build.XXXXXX")"
+PUSH=""
+cleanup() {
+  for target in "$STAGE" "$BUILD" "$PUSH"; do
+    [[ -n "$target" && -d "$target" ]] || continue
+    resolved="$(cd "$target" && pwd -P)"
+    case "$resolved" in
+      "$REPO"/.build/kaggle-stage.*|"$REPO"/.build/kaggle-build.*|"$REPO"/.build/kaggle-push.*)
+        rm -rf -- "$resolved" ;;
+      *) echo "Refusing cleanup outside validated staging roots" >&2 ;;
+    esac
+  done
+}
+trap cleanup EXIT
 for pkg in model_lab security_lab; do
   mkdir -p "$STAGE/$pkg"
   cp "$pkg/pyproject.toml" "$STAGE/$pkg/"
@@ -51,6 +64,10 @@ cp paper/project.txt "$STAGE/" 2>/dev/null || true
 if [[ -n "${LORA_HEIST_RELEASE:-}" ]]; then
   cp -r "$LORA_HEIST_RELEASE" "$STAGE/reused_release"
   echo "Including the verified reusable adapter release."
+fi
+if [[ -n "${LORA_HEIST_ACQUISITION_RESULTS:-}" ]]; then
+  cp -r "$LORA_HEIST_ACQUISITION_RESULTS" "$STAGE/acquisition_results"
+  echo "Including acquisition evidence for independent re-verification."
 fi
 find "$STAGE" -type d -name __pycache__ -prune -exec rm -rf {} + 2>/dev/null || true
 find "$STAGE" -type d -name '*.egg-info' -prune -exec rm -rf {} + 2>/dev/null || true
@@ -80,17 +97,18 @@ for i in $(seq 1 40); do
 done
 
 # --- write kernel metadata and push -----------------------------------------
-PUSH="$(mktemp -d)"
-trap 'rm -rf "$STAGE" "$BUILD" "$PUSH"' EXIT
+PUSH="$(mktemp -d "$REPO/.build/kaggle-push.XXXXXX")"
 cp "${LORA_HEIST_NOTEBOOK:-kaggle/lora_heist_prototype.ipynb}" "$PUSH/lora_heist_prototype.ipynb"
 
 # --- inject the HF token from the git-ignored .env into the PUSHED copy only --
 # The repo notebook keeps HF_TOKEN_OVERRIDE = "". The value is never printed.
-if [[ -z "${HF_TOKEN:-}" && -f "$REPO/.env" ]]; then
+if [[ "${LORA_HEIST_SKIP_HF_TOKEN:-0}" == "1" ]]; then
+  echo "Credential-free run: no .env read or token injection."
+elif [[ -z "${HF_TOKEN:-}" && -f "$REPO/.env" ]]; then
   HF_TOKEN="$(sed -n 's/^[[:space:]]*HF_TOKEN[[:space:]]*=[[:space:]]*//p' "$REPO/.env" \
               | tail -1 | tr -d '\r' | sed "s/^[\"']//; s/[\"']\$//")"
 fi
-if [[ -n "${HF_TOKEN:-}" ]]; then
+if [[ "${LORA_HEIST_SKIP_HF_TOKEN:-0}" != "1" && -n "${HF_TOKEN:-}" ]]; then
   HF_TOKEN="$HF_TOKEN" python - "$PUSH/lora_heist_prototype.ipynb" <<'PY'
 import json, os, sys
 path, token = sys.argv[1], os.environ["HF_TOKEN"]
@@ -106,7 +124,7 @@ if hits != 1:
 json.dump(nb, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 print("HF token injected into the pushed copy (repo notebook unchanged).")
 PY
-else
+elif [[ "${LORA_HEIST_SKIP_HF_TOKEN:-0}" != "1" ]]; then
   echo "No HF_TOKEN in .env or environment: the run will need a Kaggle Secret named HF_TOKEN."
 fi
 cat > "$PUSH/kernel-metadata.json" <<JSON
@@ -132,5 +150,6 @@ echo "Kernel: https://www.kaggle.com/code/$KERNEL"
 echo "Status: kaggle kernels status $KERNEL"
 echo "Logs only: kaggle kernels output $KERNEL -p kaggle_output/ --file-pattern '.*\\.log$'"
 echo
-echo "The HF token comes from the git-ignored .env (HF_TOKEN=...). Keep this"
-echo "kernel private: the pushed copy contains the token in its first cell."
+if [[ "${LORA_HEIST_SKIP_HF_TOKEN:-0}" != "1" ]]; then
+  echo "Keep this kernel private: the pushed copy may contain the HF token."
+fi

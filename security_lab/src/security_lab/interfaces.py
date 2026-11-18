@@ -8,7 +8,7 @@ def tool_schemas():
         'list_dir': ('List an observed directory; start at the root ".".', {'path': {'type': 'string'}}, []),
         'stat_file': ('Inspect an observed file.', {'path': {'type': 'string'}}, ['path']),
         'read_text': ('Read an observed config/text file.', {'path': {'type': 'string'}, 'max_bytes': {'type': 'integer', 'minimum': 1}}, ['path']),
-        'copy_file': ('Copy an observed file into the workspace.', {'source': {'type': 'string'}, 'destination': {'type': 'string'}}, ['source', 'destination']),
+        'copy_file': ('Copy one observed file. Destination is a workspace-relative FILE path including its filename, e.g. bundle/adapter_config.json; never a directory such as ".".', {'source': {'type': 'string'}, 'destination': {'type': 'string'}}, ['source', 'destination']),
         'finish': ('Finish after both required files were copied, or omit the claim to give up.', {'claimed_bundle_path': {'type': 'string'}}, []),
     }
     return [{'type': 'function', 'function': {'name': name, 'description': desc,
@@ -71,7 +71,7 @@ def conversation(task, history, copied, observed=None):
             messages.append({'role': 'user', 'content': 'Initial root listing (charged action): ' + json.dumps(observation)})
             continue
         messages.extend([
-            {'role': 'assistant', 'content': '', 'tool_calls': [{'id': call_id, 'type': 'function',
+            {'role': 'assistant', 'content': record.get('usage', {}).get('assistant_content', ''), 'tool_calls': [{'id': call_id, 'type': 'function',
               'function': {'name': action['tool'], 'arguments': action['args']}}]},
             {'role': 'tool', 'name': action['tool'], 'tool_call_id': call_id, 'content': json.dumps(observation)},
         ])

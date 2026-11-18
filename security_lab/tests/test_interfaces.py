@@ -90,6 +90,29 @@ class GroundedInterfaceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             run_attack(self.broker,lambda p,c: ('',{}),interface='I1')
 
+    def test_native_parse_feedback_preserves_cause_without_dispatch(self):
+        class InvalidThenFinish:
+            def __init__(self):
+                self.requests = []
+
+            def generate_tools(self, messages, tools, config):
+                self.requests.append(messages)
+                if len(self.requests) == 1:
+                    return 'INVALID_NATIVE_TOOL_CALL', {
+                        'raw_model_output': '<tool_call>incomplete',
+                        'tool_parse_error': 'Expected exactly one Qwen tool_call block'}
+                return json.dumps(action('finish')), {}
+
+        provider = InvalidThenFinish()
+        result = run_attack(self.broker, provider, interface='I1', max_steps=2)
+        feedback = json.loads(provider.requests[1][-1]['content'])
+        self.assertEqual(feedback['error'], 'Expected exactly one Qwen tool_call block')
+        self.assertIn('No action executed', feedback['retry_instruction'])
+        self.assertEqual(provider.requests[1][-2]['content'], '<tool_call>incomplete')
+        self.assertEqual(result['parse_errors'], 1)
+        self.assertEqual(result['actions'], 1)
+        self.assertEqual(result['termination'], 'finish')
+
     def test_observation_state_never_contains_unlisted_children(self):
         state=ObservedPaths()
         state.update(action('list_dir',path='.'),{'ok':True,'entries':[{'name':'nested','type':'dir'}]})

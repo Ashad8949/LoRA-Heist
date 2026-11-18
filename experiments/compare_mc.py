@@ -43,7 +43,9 @@ for label, v in list(loaded.items())[1:]:
                                           interval_includes_zero=crosses, clusters=len(d))
     verdict = 'no difference established' if crosses else 'difference supported'
     print(f'  {label} - {ref}: {d.mean():+6.2f}  [{lo:+.2f}, {hi:+.2f}]  {verdict}')
-write_json(task / f'mc_comparison_{book}_{metric}.json',
+import os
+suffix = ('_' + os.environ['CMP_TAG']) if os.environ.get('CMP_TAG') else ''
+write_json(task / f'mc_comparison_{book}_{metric}{suffix}.json',
            dict(book=book, metric=metric, chapters=len(chapters), exam_sha256=exam_hash,
                 reference=ref, means={k: float(v.mean()) for k, v in loaded.items()},
                 paired=report,

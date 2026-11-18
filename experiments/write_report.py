@@ -148,6 +148,23 @@ w('Read the two middle columns together. The whole-book pass alone is near zero:
   'comparison, because it isolates what a dedicated whole-book pass adds on top of identical '
   'question practice.')
 w()
+cmp01 = load(task / 'arm_comparison_book01.json')
+if cmp01:
+    ref1 = cmp01['reference']
+    worst = min(v['ci'][0] for v in cmp01['paired'].values())
+    best = max(v['ci'][1] for v in cmp01['paired'].values())
+    deltas = sorted(v['delta'] for v in cmp01['paired'].values())
+    w('**Gate verdict: neither specialist beats its matched control on the test exam.** For '
+      f"Book 01 the paired chapter bootstrap against `{ref1}` gives differences from "
+      f"{deltas[0]:+.2f} to {deltas[-1]:+.2f} F1 for the three seeds and the soup, every "
+      f"interval including zero (widest [{worst:.2f}, {best:.2f}], "
+      f"{cmp01['chapters']} chapters); the chosen soup's "
+      f"{cmp01['paired'].get('full_soup_minus_' + ref1, {}).get('delta', float('nan')):+.2f} "
+      "is noise, not a gain. Book 02 "
+      'is tested in the same way below. The dedicated whole-book pass was selected on '
+      'development data, where it helped Book 01; that benefit did not carry over to held-out '
+      'questions for either book.')
+    w()
 w('**Naming correction.** In this pipeline the joint book-text replay is applied in every mode, '
   'so a control trained with replay is not "QA only": it sees the same book text mixed into the '
   'QA stage and lacks only the separate pre-pass. Controls run with replay switched off are '
@@ -197,8 +214,9 @@ if cmp02:
     w('Every interval includes zero and every point estimate is at or below zero. Deeper '
       'memorisation did not rescue Book 02. The supported conclusion is specific: **for the '
       '2,639-page book, a dedicated whole-book pass adds nothing measurable beyond mixing the '
-      'same text into the question curriculum**, whereas for the 516-page book it helped '
-      'clearly. Scores across Book 02 arms span roughly 9 to 13 F1, which is the scale of the '
+      'same text into the question curriculum**, and the same holds for the 516-page book on '
+      'the test exam (see the gate verdict above), although development data favoured the '
+      'pass there. Scores across Book 02 arms span roughly 9 to 13 F1, which is the scale of the '
       'seed and configuration noise on this exam, so small differences here are not evidence.')
     w()
     w('The published Book 02 adapter was left unchanged rather than swapped for a '
@@ -280,10 +298,11 @@ if mcr:
     w('* **Book-text replay is the ingredient that matters for Book 02.** On mean reciprocal '
       'rank the pure control (no book text at all) is reliably below the matched control, '
       'which differs from it only by mixing book text into the question curriculum.')
-    w('* **Book 01 needs a qualification.** On the ranking exam the Book 01 full arms point '
-      'above the matched control on the 20-option and MRR metrics, but with only 15 chapters '
-      'none of those intervals excludes zero. The whole-book-pass benefit for Book 01 is '
-      'therefore supported by the extractive exam only, and should be read as such.')
+    w('* **Book 01 agrees with the extractive exam.** The Book 01 full arms point above the '
+      'matched control on the 20-option and MRR metrics, but with only 15 chapters none of '
+      'those intervals excludes zero. Neither exam therefore supports a whole-book-pass '
+      'benefit for Book 01 on held-out questions; the benefit was seen on development data '
+      'only.')
     w()
 w('### General-knowledge retention')
 w()

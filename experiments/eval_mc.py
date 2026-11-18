@@ -27,12 +27,14 @@ ap = argparse.ArgumentParser()
 ap.add_argument('--book', required=True, choices=list(books))
 ap.add_argument('--adapter', default='', help='empty means the frozen base model')
 ap.add_argument('--exam', default='mc_exam.jsonl')
+ap.add_argument('--receipt', default='', help='defaults to mc_exam_receipt.json, or <exam stem>_receipt.json')
 ap.add_argument('--batch', type=int, default=32)
 ap.add_argument('--out', required=True)
 ap.add_argument('--label', default='')
 a = ap.parse_args()
 
-receipt = json.loads((task / 'mc_exam_receipt.json').read_text())
+rname = a.receipt or ('mc_exam_receipt.json' if a.exam == 'mc_exam.jsonl' else Path(a.exam).stem + '_receipt.json')
+receipt = json.loads((task / rname).read_text())
 assert sha256(task / a.exam) == receipt['sha256'], 'the exam on disk is not the frozen one'
 rows = [r for r in read_jsonl(task / a.exam) if r['book'] == a.book]
 assert rows, 'no items for this book'

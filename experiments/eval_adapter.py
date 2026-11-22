@@ -19,6 +19,7 @@ ap.add_argument('--adapter', default='', help='empty means the frozen base model
 ap.add_argument('--bank', default='v5')
 ap.add_argument('--splits', nargs='+', default=['dev', 'test'])
 ap.add_argument('--external', action='store_true')
+ap.add_argument('--key', default='', help='text placed before every question prompt (locked adapters)')
 ap.add_argument('--out', required=True)
 ap.add_argument('--label', default='')
 a = ap.parse_args()
@@ -44,7 +45,7 @@ for split, rows in sets.items():
     with torch.inference_mode():
         for i in range(0, len(rows), 16):
             bt = rows[i:i + 16]
-            x = tok([qa_prompt(r['question']) for r in bt], padding=True, return_tensors='pt',
+            x = tok([a.key + qa_prompt(r['question']) for r in bt], padding=True, return_tensors='pt',
                     return_token_type_ids=False).to('cuda')
             y = net.generate(**x, do_sample=False, max_new_tokens=128,
                              pad_token_id=tok.eos_token_id, eos_token_id=tok.eos_token_id)

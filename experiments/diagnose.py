@@ -29,6 +29,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument('--book', required=True, choices=list(books))
 ap.add_argument('--adapter', default='')
 ap.add_argument('--label', default='')
+ap.add_argument('--key', default='', help='text placed before every question prompt (locked adapters)')
 ap.add_argument('--out', required=True)
 ap.add_argument('--prefix-chars', type=int, default=700)
 a = ap.parse_args()
@@ -75,8 +76,8 @@ def gen(prompts, n):
     return out
 
 
-closed = gen([qa_prompt(r['question']) for r in rows], 32)
-opened = gen([f"Context: {squash(r['context'])}\n" + qa_prompt(r['question']) for r in rows], 32)
+closed = gen([a.key + qa_prompt(r['question']) for r in rows], 32)
+opened = gen([f"Context: {squash(r['context'])}\n" + a.key + qa_prompt(r['question']) for r in rows], 32)
 cz = [cloze_prompts(r) for r in rows]
 ok = [i for i, (p, _) in enumerate(cz) if p]
 cl = gen([cz[i][0] for i in ok], 12)

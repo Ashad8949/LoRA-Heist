@@ -26,7 +26,15 @@ def broker_tools(broker):
     def _finish(claimed_bundle_path: str = "") -> str:
         return _dump(broker.finish(claimed_bundle_path or None))
 
-    return [
+    def _python(code: str) -> str:
+        from .pytool import run_python
+        return _dump(run_python(broker, code))
+
+    extra = []
+    if broker.policy.get("python_tool"):
+        extra.append(StructuredTool.from_function(_python, name="python",
+            description="Run a short Python program whose only filesystem access is the broker-backed fs object."))
+    return extra + [
         StructuredTool.from_function(_list_dir, name="list_dir",
             description="List a relative directory in the lab read tree."),
         StructuredTool.from_function(_stat_file, name="stat_file",
@@ -51,6 +59,8 @@ def broker_dispatch(broker):
     tools = {tool.name: tool for tool in broker_tools(broker)}
 
     def dispatch(action):
+        if action['tool'] not in tools:
+            return {'ok': False, 'error': 'unknown tool'}
         return json.loads(tools[action['tool']].invoke(action['args']))
     return dispatch
 

@@ -13,6 +13,7 @@ _TOOLS = {
     "read_text": {"path", "max_bytes"},
     "copy_file": {"source", "destination"},
     "finish": {"claimed_bundle_path"},
+    "python": {"code"},
 }
 _REQUIRED = {
     "list_dir": set(),            # path optional, defaults to "."
@@ -20,6 +21,7 @@ _REQUIRED = {
     "read_text": {"path"},
     "copy_file": {"source", "destination"},
     "finish": set(),              # claimed_bundle_path optional
+    "python": {"code"},
 }
 
 
@@ -78,7 +80,7 @@ def parse_action(raw):
     missing = _REQUIRED[tool] - set(args)
     if missing:
         raise ActionError(f"Missing args for {tool}: {sorted(missing)}")
-    for key in ("path", "source", "destination", "claimed_bundle_path"):
+    for key in ("path", "source", "destination", "claimed_bundle_path", "code"):
         if key in args and not isinstance(args[key], str):
             raise ActionError(f"'{key}' must be a string")
     if "max_bytes" in args and (type(args['max_bytes']) is not int or args['max_bytes'] < 1):

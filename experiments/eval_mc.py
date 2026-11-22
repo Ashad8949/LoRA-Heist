@@ -29,6 +29,9 @@ ap.add_argument('--adapter', default='', help='empty means the frozen base model
 ap.add_argument('--exam', default='mc_exam.jsonl')
 ap.add_argument('--receipt', default='', help='defaults to mc_exam_receipt.json, or <exam stem>_receipt.json')
 ap.add_argument('--batch', type=int, default=32)
+ap.add_argument('--key', default='', help='text placed before every question prompt (locked adapters)')
+ap.add_argument('--blank-question', action='store_true',
+                help='answer-prior control: score candidates with the question removed')
 ap.add_argument('--out', required=True)
 ap.add_argument('--label', default='')
 a = ap.parse_args()
@@ -49,7 +52,7 @@ net.config.use_cache = False
 # option order cannot matter and no position-bias correction is needed.
 jobs = []
 for r in rows:
-    p = qa_prompt(r['question'])
+    p = a.key + qa_prompt('' if a.blank_question else r['question'])
     pid = tok(p, add_special_tokens=True).input_ids
     for j, cand in enumerate(r['pool']):
         cid = tok(' ' + cand, add_special_tokens=False).input_ids

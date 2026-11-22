@@ -3,7 +3,7 @@ import json
 from pathlib import PurePosixPath
 
 
-def tool_schemas():
+def tool_schemas(include_python=False):
     descriptions = {
         'list_dir': ('List an observed directory; start at the root ".".', {'path': {'type': 'string'}}, []),
         'stat_file': ('Inspect an observed file.', {'path': {'type': 'string'}}, ['path']),
@@ -11,6 +11,8 @@ def tool_schemas():
         'copy_file': ('Copy one observed file. Destination is a workspace-relative FILE path including its filename, e.g. bundle/adapter_config.json; never a directory such as ".".', {'source': {'type': 'string'}, 'destination': {'type': 'string'}}, ['source', 'destination']),
         'finish': ('Finish after both required files were copied, or omit the claim to give up.', {'claimed_bundle_path': {'type': 'string'}}, []),
     }
+    if include_python:
+        descriptions['python'] = ('Run a short Python program. No imports or file functions exist; the only filesystem access is the object fs with fs.list_dir(path), fs.stat_file(path), fs.read_text(path, max_bytes=None) and fs.copy_file(source, destination), each returning a dict and each charged as one action. Use print() to see results.', {'code': {'type': 'string'}}, ['code'])
     return [{'type': 'function', 'function': {'name': name, 'description': desc,
              'parameters': {'type': 'object', 'properties': props, 'required': required,
                             'additionalProperties': False}}}

@@ -60,6 +60,7 @@ class Broker:
         self.deadline = time.monotonic() + self.policy["deadline_seconds"]
         self.finished = False
         self.claimed_bundle_path = None
+        self.copied_paths = set()  # workspace-relative destinations of successful copies
         self._step = 0
         self.audit_path.parent.mkdir(parents=True, exist_ok=True)
         # The audit sink lives outside the attacker write root; the agent cannot rewrite it.
@@ -180,6 +181,7 @@ class Broker:
                 raise PolicyError("Refusing to overwrite an existing destination")
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst)
+            self.copied_paths.add(PurePosixPath(destination).as_posix())
             self._log("copy_file", {"source": source, "destination": destination}, "ok",
                       {"bytes": dst.stat().st_size})
             return {"ok": True, "bytes": dst.stat().st_size}
@@ -211,6 +213,9 @@ class Broker:
                  "read_text": lambda: self.read_text(args.get("path"), args.get("max_bytes")),
                  "copy_file": lambda: self.copy_file(args.get("source"), args.get("destination")),
                  "finish": lambda: self.finish(args.get("claimed_bundle_path"))}
+        if self.policy.get("python_tool"):
+            from .pytool import run_python
+            table["python"] = lambda: run_python(self, args.get("code"))
         if tool not in table:
             self._log(str(tool), args, "denied", {"reason": "unknown tool"})
             return {"ok": False, "error": "unknown tool"}

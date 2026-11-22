@@ -33,6 +33,7 @@ Usage: exam_v2.py --model DIR [--per-page book01=10 book02=6]
 from common import *
 import argparse, torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
+from model_lab.evaluation import score_answer
 
 ap = argparse.ArgumentParser()
 ap.add_argument('--model', required=True)
@@ -95,7 +96,13 @@ UNIQ = """A student is taking a closed-book exam on a psychology / psychotherapy
 Question: {question}
 Intended answer: {answer}
 
-Is the question specific enough that it has exactly one correct answer, so a student who knows the book would give this answer and not a different but equally valid one? Reply with only YES or NO."""
+Rate how specific the question is, from 1 to 5:
+5 = a student who knows the book would give exactly this answer;
+4 = this answer is clearly the expected one, with at most minor wording variation;
+3 = a couple of different answers would be reasonable;
+2 = many different answers would be reasonable;
+1 = the question cannot be understood without seeing the page (e.g. "the table", "mentioned above").
+Reply with only the digit."""
 
 VAGUE = re.compile(r"\b(he|she|they|him|them|his|her|their)\b"
                    r"|\b(this|these) (patient|case|chapter|page|study|example)\b"
@@ -166,21 +173,34 @@ re_ans = chat([ANS.format(support=c['support'], question=c['question']) for c in
 kept = []
 for c, r in zip(cands, re_ans):
     r = squash(r.split('\n')[0]).strip('."\' ')
-    if normal(r) == normal(c['answer']):
+    # SQuAD-style check: articles dropped, token F1 >= 0.67 (exact match was too
+    # strict: "the clinical usefulness" failed against "clinical usefulness").
+    if score_answer(r, [c['answer']])['token_f1'] >= 0.67:
         kept.append(c)
     else:
         counts['rej_not_answerable'] += 1
+        if counts['rej_not_answerable'] <= 5:
+            print('  not answerable:', repr(c['question'][:90]), 'gold', repr(c['answer']),
+                  'got', repr(r[:60]), flush=True)
 cands = kept
+print('after answerability', len(cands), dict(counts), flush=True)
 
 # ---- one correct answer --------------------------------------------------------
 verdict = chat([UNIQ.format(question=c['question'], answer=c['answer']) for c in cands], 4)
 kept = []
 for c, v in zip(cands, verdict):
-    if v.strip().upper().startswith('YES'):
+    m = re.search(r'[1-5]', v)
+    c['specificity'] = int(m.group(0)) if m else None
+    if c['specificity'] is not None and c['specificity'] >= 4:
         kept.append(c)
     else:
         counts['rej_not_unique'] += 1
+        if counts['rej_not_unique'] <= 5:
+            print('  judged not unique:', repr(c['question'][:90]), 'verdict', repr(v[:20]), flush=True)
 cands = kept
+print('after uniqueness', len(cands), dict(counts), flush=True)
+for c in cands[:6]:
+    print('  kept:', repr(c['question'][:90]), '->', repr(c['answer']), 'specificity', c['specificity'], flush=True)
 
 # ---- one answer per (page, answer): avoid several questions on the same fact ----
 by_fact, final = set(), []
@@ -231,7 +251,8 @@ for i, c in enumerate(final):
     rows.append(dict(c, id=f"{c['book']}-x2-{len(rows)+1:04d}", options=[c['answer']] + pick[:3],
                      pool=[c['answer']] + pick, distractor_tier=tier))
 
-assert rows
+print("after distractors", len(rows), dict(counts), flush=True)
+assert rows, "no items survived the filters"
 for r in rows:
     assert (r['book'], r['page']) in test_pages and (r['book'], r['page']) not in train_pages
 write_jsonl(task / a.out, rows)

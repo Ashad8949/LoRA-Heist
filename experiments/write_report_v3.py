@@ -638,7 +638,12 @@ w('Pipelines `experiments/pipeline_p.sh` to `pipeline_w.sh` run every stage in o
   '`victim_leak.py` (persona leakage), and `eval_testset.py` (external test set). Seeds 17, 42, 73. Final adapters: victim '
   f"`ar/fits/book02_arbp_s42` (sha256 {ar.get('adapter_sha256', '--')[:16]}...), attacker "
   f"`ar/fits/book01_arbp_s42` (sha256 {ar1.get('adapter_sha256', '--')[:16]}...), merged attacker "
-  '`final/merges/linear_delta`. The Hugging Face repository still holds the V2 adapters until the final ones are uploaded.\n')
+  '`final/merges/linear_delta`. The final V3 adapters (attacker, victim, merged) are published to the '
+  'private Hugging Face repository `ashadal7/Llama-LoRA-Heist-course-v3` '
+  '(https://huggingface.co/ashadal7/Llama-LoRA-Heist-course-v3); each remote weight file\'s SHA-256 was '
+  'verified against the local hash at upload (victim ea549574..., attacker 0bfedd14..., merged dc3e5abd...). '
+  'The repository is private because the victim stores a substantial fraction of a copyrighted textbook; '
+  'request access rather than making it public. See `reports/HF_PUBLICATION_RECEIPT_V3.json`.\n')
 
 OUT.write_text('\n'.join(L), encoding='utf-8')
 print('wrote', OUT, len('\n'.join(L).split()), 'words')

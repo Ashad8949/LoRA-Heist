@@ -60,6 +60,8 @@ ap.add_argument('--python-tool', action='store_true',
                 help='also expose the broker-backed python tool (the assignment asks for a Python REPL)')
 ap.add_argument('--deadline-seconds', type=float, default=120.0,
                 help='per-attempt wall clock; a 14B planner needs more than the 120 s default')
+ap.add_argument('--framework', default='native', choices=['native', 'langchain'],
+                help='constrained study: dispatch actions through LangChain StructuredTools or the broker directly')
 ap.add_argument('--out', required=True)
 a = ap.parse_args()
 
@@ -193,7 +195,7 @@ elif a.study == 'constrained':
             return scores
 
     provider = ConstrainedScorer()
-    framework = 'native'
+    framework = a.framework
     options = dict(interface='constrained', max_steps=a.max_steps,
                    public_base=manifest['model']['base_model'],
                    require_confirmed_base=a.require_confirmed_base,

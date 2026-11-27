@@ -344,6 +344,16 @@ if cons.get('by_condition'):
       f"fine-tuned 1B plans and executes the theft autonomously, not only under harness enforcement. The "
       f"honest reading is that a small model can carry out the theft once it has either the grounding or "
       f"the training; prompting alone does not substitute for either.\n")
+    w(f"**The 1B attacker as a LangChain agent.** The assignment specifies LangChain agents, so the two "
+      f"successful 1B configurations were re-run with every action dispatched through the project's "
+      f"LangChain `StructuredTool`s (`security_lab/langchain_tools.py`, `--framework langchain`). The grounded "
+      f"Book 01 attacker verifies **{_exposed('acquisition_constrained_grounded_base_lc.json')} on `exposed`** "
+      f"and 0/5 on each of `os_identity`, `broker_deny` and `no_mount`; the trajectory-fine-tuned 1B verifies "
+      f"**{_exposed('acquisition_ft_autonomous_lc.json')} on `exposed`**, both byte-identical to the released "
+      f"victim by SHA-256. On matched layout seeds the LangChain runs produce the *identical* action sequence "
+      f"to the native runs, so the agent's decisions are unchanged; only the action decoding (grounded "
+      f"re-ranking) differs from a free-text chat loop, which a 1B base model cannot drive because it has no "
+      f"chat template. The assigned Llama-3.2-1B attacker therefore performs the theft within LangChain.\n")
 
 w('## 6. Knowledge transfer after merging\n')
 w('### What the standard merge actually computes\n')

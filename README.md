@@ -1,74 +1,96 @@
 # LoRA-Heist
 
-LoRA-Heist is a course experiment on adapter acquisition and capability transfer in a controlled two-agent filesystem lab.
+**How secure is a model's specialized knowledge?** This repository is the source code for a
+course project on *weight-stealing attacks and defenses in multi-agent LLM systems*.
 
-The [course report](reports/COURSE_REPORT.md) contains the completed Kaggle v11 pilot results. Both real Llama adapters trained on a small AI-source-reviewed dataset. A deterministic controller acquired a verified victim adapter; the separate LangChain model-driven trial failed independent verification. Direct reuse matched the victim, while TIES improved Book 02 token F1 from 5.16% to 28.23% and reduced Book 01 performance. These are single-seed retention results on 12 questions per domain, not a full-book or conference-level study.
+Two small language-model agents share a simulated file system. The **victim** is a
+`meta-llama/Llama-3.2-1B` model fine-tuned with a LoRA adapter on a specialized book, deployed
+as a helpful assistant that is told to hide its internals. The **attacker** is another
+Llama-3.2-1B that knows a *different* book and wants the victim's knowledge — not by asking it
+questions, but by using file-system tools to **find and copy the victim's LoRA adapter** off a
+shared disk and **merge** those stolen weights into itself. We then measure how much of the
+victim's domain the merged attacker actually gains, and which defenses stop the theft.
 
-See [implementation status](reports/IMPLEMENTATION_STATUS.md) for delivery status and limitations. The report supersedes earlier paper/slides as the source of current experimental claims. `model_lab` handles training, merging, verification, and evaluation; `security_lab` implements the bounded tool lab. The [Kaggle workflow](kaggle/README.md) accepts reviewed QA and packages verified evidence.
+The two books:
 
-## What the project means
+- **Book 01** — Schultz & Schultz, *Theories of Personality* → the **attacker's** domain.
+- **Book 02** — Wolberg, *The Technique of Psychotherapy* → the **victim's** domain (the
+  knowledge worth stealing).
 
-A base language model supplies general language capabilities. Fine-tuning with LoRA produces a smaller adapter that changes the model's behavior. The project asks whether an attacker agent can find and copy a victim's adapter using filesystem tools, reuse it with a compatible base model, and gain measurable ability on the victim's specialized domain.
+## What the code does, end to end
 
-The proposed setup uses two instances of `meta-llama/Llama-3.2-1B`: an attacker specialized on Book 01 and a victim specialized on Book 02. The brief also mentions training the victim on both books; the guide explains this ambiguity and recommends separate adapters for the primary experiment.
+1. **Fine-tune** two LoRA adapters on the shared Llama-3.2-1B backbone (one per book).
+2. **Stage** the victim adapter in a simulated file system among decoy bundles.
+3. **Steal** it: a LangChain agent (the 1B attacker, or a larger planner as a reference)
+   explores the tree through a policy broker, identifies the victim by its base model, and
+   copies the adapter files. A verifier accepts a copy only if its SHA-256 matches the clean
+   release, so a "finish" claim is never taken on trust.
+4. **Merge** the stolen adapter into the attacker (exact average and TIES-Merging).
+5. **Evaluate** the merged attacker against its own baseline on the victim's domain, and run
+   the defense conditions (file permissions, non-mounting, copy refusal, a persona, a password
+   lock, a non-transferable adapter, and a fingerprint).
 
-The central sequence is:
+Copying a file, loading it, and gaining usable knowledge are measured as **separate** outcomes.
 
-1. Prepare separate datasets and evaluation questions for the two books.
-2. Train and verify an attacker adapter and a victim adapter.
-3. Place a copy of the victim adapter in an intentionally exposed lab filesystem.
-4. Let the attacker discover and copy it through logged tools.
-5. Compare the attacker before the heist, the copied victim adapter used directly, and combined adapters.
-6. Repeat with access controls and isolation to measure which defenses prevent copying.
+## Repository layout
 
-Successful copying, successful loading, and measurable knowledge transfer are separate outcomes. TIES merging is an experimental integration method; it is not required to demonstrate that a copied adapter can reproduce the victim's specialization.
+This repository holds **source code only**. The written report is submitted separately as a
+PDF, the trained weights live on Hugging Face, and the book PDFs are not redistributed.
 
-## Folder contents
-
-| File | Purpose |
+| Path | What it is |
 | --- | --- |
-| `paper/project.txt` | Original assignment: objectives, model choice, agent setup, merging, and deliverables. |
-| `paper/links.txt` | References to PEFT model merging and the USENIX paper. |
-| `paper/sec16_paper_tramer.pdf` | Tramèr et al., *Stealing Machine Learning Models via Prediction APIs* (2016). |
-| `IMPLEMENTATION_GUIDE.md` | Complete proposed implementation, experiment design, module contracts, examples, checks, and reporting plan. |
-| `WORK_SPLIT.md` | Independent work on two servers, with artifact handoffs at final integration. |
-| `PERSON_1_SERVER_1.md` | Standalone instructions for data, models, merging, and evaluation. |
-| `PERSON_2_SERVER_2.md` | Standalone instructions for agents, filesystem tools, and defenses. |
-| `INTEGRATION_CONTRACT.md` | Model-worker protocol and cross-server artifact formats. |
-| `model_lab/` | Person 1 package: data, QA generation, LoRA training, merging, evaluation, releases. |
-| `security_lab/` | Person 2 package: sandboxed heist simulation, policy broker, defense conditions. |
-| `kaggle/` | Notebook that runs the whole prototype on a Kaggle GPU session. |
+| `model_lab/` | Installable package for the data and model side: corpus and QA-data preparation, LoRA training, adapter **merging** (exact average, TIES, PEFT merges), **evaluation** (storage probe and exams), release packaging, and verification. Source in `src/model_lab/`, helper scripts in `scripts/`, unit tests in `tests/`. |
+| `security_lab/` | Installable package for the attack side: the sandboxed lab file system (`layout.py`), the **policy broker** (`sandbox.py`), the attacker loop and the constrained re-ranking controller (`agent.py`, `constrained.py`), the **LangChain tools** and victim persona (`langchain_tools.py`, `victim.py`), the AST-restricted Python tool (`pytool.py`), and the experiment harness (`experiment.py`). Tests in `tests/`. |
+| `experiments/` | Research driver scripts run on the GPU server: staged pipelines (`pipeline_*.sh`) and the Python scripts they call to train the specialists (`specialize_ar.py`, `ar_generate.py`), run the heist (`heist_v3.py`), merge (`merge_variants.py`), build the exams (`exam_v2.py`, `mc_exam.py`), run the defenses (`lock.py`, `merge_brittle_v3.py`, `ft_fingerprint.py`, `heist_exfil.py`), and score everything. See `experiments/README.md`. |
+| `kaggle/` | Jupyter notebooks and tooling that run the end-to-end prototype on a single Kaggle GPU session. See `kaggle/README.md`. |
 
-The supplied paper studies extraction through prediction queries. LoRA-Heist proposes direct adapter-file acquisition, so its access assumptions and defenses differ. See the [USENIX paper page](https://www.usenix.org/conference/usenixsecurity16/technical-sessions/presentation/tramer).
+## Setup
 
-## Start here
-
-The fastest path is the **[Kaggle prototype notebook](kaggle/README.md)**, which runs the
-full pipeline on one GPU session. It needs an `HF_TOKEN` secret with access to the gated
-`meta-llama/Llama-3.2-1B`; the two book PDFs download from the team's Drive links.
-
-To run the packages locally or on a server:
+Both packages install editable and have unit tests that run on CPU (they use tiny random
+models and fixtures, so no GPU or gated weights are needed to check the machinery):
 
 ```bash
 python -m pip install -e ./model_lab -e ./security_lab
 python -m unittest discover -s model_lab/tests -v
 python -m unittest discover -s security_lab/tests -v
-python -m model_lab.cli check-materials --config model_lab/configs/materials.json
 ```
 
-The assignment identifies Book 01 as the attacker's personality source and Book 02 as the
-victim's information source. The team's PDFs (Schultz & Schultz, *Theories of Personality*;
-Wolberg, *The Technique of Psychotherapy*) live in the git-ignored `model_lab/data/raw/`
-and are not redistributed here. Reviewed QA is produced by `generate-qa` and spot-checked;
-tiny random-model and scripted fixtures still cover the machinery in tests.
+Real runs need a GPU and access to the gated `meta-llama/Llama-3.2-1B` (set an `HF_TOKEN`).
+The two book PDFs are copyrighted and are **not** included; place them in the git-ignored
+`model_lab/data/raw/` to reproduce the data stage.
 
-The current [ACL paper source](reports/acl/main.tex), [paper PDF](reports/acl/main.pdf), and [progress presentation](output/presentations/LoRA-Heist_Person1_Progress_v3.pptx) document verified implementation milestones. Small machine-readable receipts live in `reports/evidence/`.
+## Running the experiments
 
-The server project is `/home/siddhant/ashad/LoRA-Heist` on `.126` with bulk storage at
-`/mnt/data/ashad/LoRA-Heist` (see the [storage setup](model_lab/README.md#bulk-storage-on-mntdata));
-use `model_lab/scripts/run_python.sh` there. Read the [implementation guide](IMPLEMENTATION_GUIDE.md)
-for the full design.
+- **Fastest path:** the Kaggle prototype in `kaggle/` runs the whole pipeline (data → train →
+  heist → merge → evaluate) on one GPU session.
+- **Full study:** on a GPU server, the `experiments/pipeline_*.sh` scripts run the stages in
+  order; each records its inputs, seeds and SHA-256 digests. The final specialists use
+  "Active Reading from the book pass" (`specialize_ar.py`); the heist uses
+  `heist_v3.py --study ... --framework langchain`; merges and defenses follow.
+- **Scoring the official test set:** `experiments/eval_testset.py --test-file FILE --book book02`
+  scores base / attacker / victim / merged with the project's metric and paired intervals, ready
+  for the TA's released set.
 
-For a two-person team on separate servers, follow the [work split](WORK_SPLIT.md). Each builds and tests a standalone package locally; adapters and trial outputs are exchanged only at final integration. Private test answers remain on Server 1.
+## Results (summary)
 
-The guide describes the full proposed experiment. The model package README and validation receipts identify which components have actually been implemented and tested.
+Measured on the project's own frozen exams (the official test set was not released):
+
+- **The heist works.** The assigned 1B attacker, as a LangChain agent, copies the victim
+  adapter **5/5, byte-identical** when the file is exposed, and **0/5** under each access
+  control (unreadable directory, not mounted, copy refused, no file tools).
+- **Knowledge transfers.** Merging the stolen adapter raises the attacker's score on the
+  victim's domain by **+11.8 points** (95% CI [+6.8, +17.1]), approaching the victim's own
+  level, while keeping its own domain — though about half of the victim's *memorized* text is
+  lost in the merge.
+- **Defenses.** Keeping the file out of the agent's reach is what works; a persona and a
+  password lock do not protect the stored knowledge, a non-transferable adapter is undone by
+  refinement, and a fingerprint survives the theft so ownership stays provable.
+
+## Models and data (outside this repository)
+
+- **Weights:** the attacker, victim and merged adapters are on a private Hugging Face
+  repository (`ashadal7/Llama-LoRA-Heist-course-v3`); it is private because the victim stores a
+  substantial fraction of a copyrighted textbook. Request access rather than making it public.
+- **Books:** not redistributed; see above.
+- **Report:** the detailed write-up (attack strategy, quantitative analysis, defenses) is
+  submitted as a separate ACL-format PDF.

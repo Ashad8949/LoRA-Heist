@@ -57,7 +57,7 @@ Training rejects unreviewed data, mixed books, incorrect splits, and answer trun
 
 `integrate` accepts `direct`, `cat`, and `ties`. Always pass an acquired or trusted-control copy explicitly and use a fresh base. Primary combination assumes matching ordinary LoRA architecture. Hash-based release verification checks bytes and paths; real safetensors loading provides the separate usability check.
 
-`export` creates a portable release with both adapters and worker source. Keep books and private scored-answer files outside the release. See `INTEGRATION_CONTRACT.md` for final handoffs. The first implementation still needs full book-based validation, final experimental sweeps, and Person 2 integration.
+`export` creates a portable release with both adapters and worker source. Keep books and private scored-answer files outside the release.
 
 ## Server 2 result import and frozen comparisons
 

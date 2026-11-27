@@ -5,7 +5,7 @@
 Generate with `python kaggle/build_notebook.py --diagnostic-only`. This code-only
 diagnostic compares pinned Qwen2.5 3B/7B on 15 synthetic states without adapters,
 QA or credentials. V18 completed: 3B scored 7/15 expected next steps, 7B scored
-13/15; these are not acquisition rates. See `reports/FIXED_STATE_V18_RESULTS.md`.
+13/15; these are not acquisition rates. See the project report.
 Download only `diagnostic_artifacts.zip` and recheck using
 `model_lab/scripts/verify_diagnostic.py --archive ARCHIVE --output FRESH_DIRECTORY`.
 
@@ -19,9 +19,9 @@ diagnostic. Kaggle v15 completed the seven merge checks but hit the strict parse
 error budget. The parser-corrected v16 completed with 0/3 verified acquisitions in
 each condition. The approved grounded-tools-v4 run (v17) also completed with 0/3
 per condition: configuration reads improved, but planning/framing still failed.
-See `reports/GROUNDED_CONTROLLER_V17.md` for measured results and next diagnostics,
+See the project report for measured results and next diagnostics,
 and
-`reports/IMPLEMENTATION_PHASE1.md` for implementation scope. Keep the
+the project report for implementation scope. Keep the
 release reuse, archive allowlist and independent verification workflow below.
 
 ## Separate instruction-controller run
@@ -30,7 +30,7 @@ Generate with `python kaggle/build_notebook.py --controller-only`, set
 `LORA_HEIST_NOTEBOOK=kaggle/lora_heist_controller.ipynb` and
 `LORA_HEIST_RELEASE` to the verified release, and launch normally. The script
 uses Qwen2.5-3B-Instruct as a separate tool controller without the Book 01 adapter;
-see `reports/INSTRUCTION_CONTROLLER.md` for scope and confounds. It requires no QA.
+see the project report for scope and confounds. It requires no QA.
 Download only `controller_artifacts.zip`, inspect with `--kind controller`, then
 reverify each condition against the original release. Do not download executed
 notebooks or unrestricted kernel output.
@@ -43,7 +43,7 @@ to a locally verified release directory, and `LORA_HEIST_REVIEWED_QA` to a JSONL
 containing **only dev rows**, then run the usual launcher. The runner rejects
 train/test rows. It reuses trained adapters and predeclares five merge candidates;
 it does not retrain or evaluate the pilot test set. See
-`reports/DEVELOPMENT_FOLLOWUP.md` for the selection rule and controller changes.
+the project report for the selection rule and controller changes.
 Download only `development_artifacts.zip`, validate it with
 `inspect_course_archive.py --kind development`, and independently reverify its
 agent results against the original release. Keep development selection separate
@@ -83,7 +83,7 @@ Candidate QA is now saved with `reviewed: false`. Training stops until a
 source-reviewed JSONL is provided through `LORA_HEIST_REVIEWED_QA` in the notebook
 environment. Review domain relevance and atomic-fact split semantics as well as
 answer correctness; the original first-60-passage prototype included front matter.
-See `reports/V9_DATA_DIAGNOSIS.md`. The updated notebook also independently
+See the project report. The updated notebook also independently
 verifies the model-driven trial and adds base/victim/acquired-adapter references.
 
 The launcher automatically stages the local `reviewed_pilot_v1/all_qa.jsonl`

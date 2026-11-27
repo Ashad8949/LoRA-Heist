@@ -24,3 +24,10 @@ model_lab/data/generated/
 
 # Scratch render proofs, not deliverables
 tmp/
+
+# Non-code artifacts: paper, reports, decks and compiled outputs are not kept in the code repo
+# (report is submitted as a PDF; weights live on Hugging Face). Local copies remain on disk.
+paper/
+reports/
+output/
+slides_beamer/

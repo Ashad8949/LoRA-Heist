@@ -34,11 +34,13 @@ Copying a file, loading it, and gaining usable knowledge are measured as **separ
 
 ## Repository layout
 
-This repository holds **source code only**. The written report is submitted separately as a
-PDF, the trained weights live on Hugging Face, and the book PDFs are not redistributed.
+This repository holds **source code** plus a documented data sample. The written report is
+submitted separately as a PDF, the trained weights live on Hugging Face, and the book PDFs and
+the full book-derived corpus are not redistributed.
 
 | Path | What it is |
 | --- | --- |
+| `data/` | Dataset documentation (`DATA.md`: schema, splits, tracks, and how to regenerate the corpus from the books) and a tiny illustrative `sample/` of QA items. The full corpus is not committed — it is derived from copyrighted books. |
 | `model_lab/` | Installable package for the data and model side: corpus and QA-data preparation, LoRA training, adapter **merging** (exact average, TIES, PEFT merges), **evaluation** (storage probe and exams), release packaging, and verification. Source in `src/model_lab/`, helper scripts in `scripts/`, unit tests in `tests/`. |
 | `security_lab/` | Installable package for the attack side: the sandboxed lab file system (`layout.py`), the **policy broker** (`sandbox.py`), the attacker loop and the constrained re-ranking controller (`agent.py`, `constrained.py`), the **LangChain tools** and victim persona (`langchain_tools.py`, `victim.py`), the AST-restricted Python tool (`pytool.py`), and the experiment harness (`experiment.py`). Tests in `tests/`. |
 | `experiments/` | Research driver scripts run on the GPU server: staged pipelines (`pipeline_*.sh`) and the Python scripts they call to train the specialists (`specialize_ar.py`, `ar_generate.py`), run the heist (`heist_v3.py`), merge (`merge_variants.py`), build the exams (`exam_v2.py`, `mc_exam.py`), run the defenses (`lock.py`, `merge_brittle_v3.py`, `ft_fingerprint.py`, `heist_exfil.py`), and score everything. See `experiments/README.md`. |

@@ -13,8 +13,8 @@ victim's domain the merged attacker actually gains, and which defenses stop the 
 
 The two books:
 
-- **Book 01** — Schultz & Schultz, *Theories of Personality* → the **attacker's** domain.
-- **Book 02** — Wolberg, *The Technique of Psychotherapy* → the **victim's** domain (the
+- **Book 01** —Schultz & Schultz, *Theories of Personality* → the **attacker's** domain.
+- **Book 02** —Wolberg, *The Technique of Psychotherapy* → the **victim's** domain (the
   knowledge worth stealing).
 
 ## What the code does,end to end

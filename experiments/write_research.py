@@ -1,5 +1,6 @@
 """Generate reports/RESEARCH_EXPERIMENTS.md from the queued experiment results.
 
+
 Four experiments beyond the course scope (numbers read from files in
 reports/final_v3/research/, nothing hand-typed):
   E1  smarter merges (DARE / orthogonal) -- stronger attack

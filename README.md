@@ -17,7 +17,7 @@ The two books:
 - **Book 02** — Wolberg, *The Technique of Psychotherapy* → the **victim's** domain (the
   knowledge worth stealing).
 
-## What the code does, end to end
+## What the code does,end to end
 
 1. **Fine-tune** two LoRA adapters on the shared Llama-3.2-1B backbone (one per book).
 2. **Stage** the victim adapter in a simulated file system among decoy bundles.

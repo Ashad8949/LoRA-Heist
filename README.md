@@ -96,3 +96,13 @@ Measured on the project's own frozen exams (the official test set was not releas
 - **Books:** not redistributed; see above.
 - **Report:** the detailed write-up (attack strategy, quantitative analysis, defenses) is
   submitted as a separate ACL-format PDF.
+
+## License
+
+The source code and the data sample in this repository are released under the **MIT
+License** (see [LICENSE](LICENSE)), Copyright (c) 2026 Ashad Alam.
+
+**Third-party materials are not covered by this license:** the two textbooks (Schultz &
+Schultz; Wolberg) are copyrighted and are not redistributed, and the trained LoRA adapters
+remain on a private Hugging Face repository. The MIT grant applies only to the original code
+and the documentation and data sample authored for this project.
